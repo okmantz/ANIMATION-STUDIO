@@ -1,6 +1,6 @@
 // Rule-based story understanding: turns plain prose into cast, scenes and timed animation beats.
 import { CHARACTERS } from './characters.js';
-import { LOCATIONS } from './world.js';
+import { LOCATIONS, EFFECTS } from './world.js';
 import { uid, clone, clamp } from './util.js';
 import { autoDuration } from './engine.js';
 
@@ -88,6 +88,18 @@ const FX_WORDS = [
   { re: /\b(dizzy|knocked out|seeing stars)\b/i, fx: 'dizzy' },
   { re: /\b(rainbow)\b/i, fx: 'rainbow' },
   { re: /\b(noise|sound|crash|bang|thud|creak)\b/i, fx: 'question' },
+  { re: /\b(teleport\w*|vanish\w*|disappear\w*|blinked away)\b/i, fx: 'teleport' },
+  { re: /\b(heal(?:s|ed|ing)?|cured?|restored)\b/i, fx: 'heal' },
+  { re: /\b(portal|vortex|whirlpool|wormhole)\b/i, fx: 'vortex' },
+  { re: /\b(fireworks?)\b/i, fx: 'fireworks' },
+  { re: /\b(laser|beam|ray of light|energy blast)\b/i, fx: 'beam' },
+  { re: /\b(meteor|comet|shooting star)\b/i, fx: 'meteor', shake: true },
+  { re: /\b(summon\w*|magic circle|ritual|incantation)\b/i, fx: 'magiccircle' },
+  { re: /\b(idea|realiz\w+|eureka|figured it out)\b/i, fx: 'lightbulb' },
+  { re: /\b(nervous\w*|sweat\w*|gulp\w*|awkward\w*)\b/i, fx: 'sweat' },
+  { re: /\b(gloom\w*|depress\w*|miserable|heartbroken)\b/i, fx: 'gloom' },
+  { re: /\b(splash\w*|dove into|jumped into the (?:water|lake|sea|pool))\b/i, fx: 'splash' },
+  { re: /\b(smash\w*|slam\w*|crush\w*|pow|wham)\b/i, fx: 'impact', shake: true },
 ];
 const TIME_WORDS = [
   [/\b(night|midnight|moonlight|moonlit|evening stars|dark night|nighttime|bedtime)\b/i, 'night'],
@@ -95,7 +107,7 @@ const TIME_WORDS = [
   [/\b(dawn|sunrise|morning|daybreak)\b/i, 'dawn'],
   [/\b(noon|afternoon|daytime|sunny|bright day)\b/i, 'day'],
 ];
-const WEATHER_WORDS = [[/\b(storm|stormy|thunderstorm)\b/i, 'storm'], [/\b(rain|raining|rainy|drizzle|pouring)\b/i, 'rain'], [/\b(snow|snowing|snowy|blizzard|snowflakes)\b/i, 'snow'], [/\b(fog|foggy|mist|misty|haze)\b/i, 'fog'], [/\b(autumn|fall leaves|leaves fell)\b/i, 'leaves'], [/\b(fireflies)\b/i, 'fireflies'], [/\b(blossom|petals|spring)\b/i, 'petals']];
+const WEATHER_WORDS = [[/\b(blizzard|whiteout)\b/i, 'blizzard'], [/\b(windy|gust\w*|gale|wind howled)\b/i, 'wind'], [/\b(embers|ash fell|ashes)\b/i, 'embers'], [/\b(aurora|northern lights)\b/i, 'aurora'], [/\b(starry|stars twinkl\w*|starlit)\b/i, 'stars'], [/\b(sandstorm|dusty)\b/i, 'dust'], [/\b(neon rain)\b/i, 'neonrain'], [/\b(storm|stormy|thunderstorm)\b/i, 'storm'], [/\b(rain|raining|rainy|drizzle|pouring)\b/i, 'rain'], [/\b(snow|snowing|snowy|snowflakes)\b/i, 'snow'], [/\b(fog|foggy|mist|misty|haze)\b/i, 'fog'], [/\b(autumn|fall leaves|leaves fell)\b/i, 'leaves'], [/\b(fireflies)\b/i, 'fireflies'], [/\b(blossom|petals|spring)\b/i, 'petals']];
 const SCENE_BREAK = /\b(later|the next day|next morning|the following|meanwhile|that night|hours later|days later|years later|soon after|afterwards|one day|elsewhere|back at|back in|finally|at last)\b/i;
 const FLASHBACK = /\b(remember(?:s|ed)?|recall(?:s|ed)?|dream(?:s|ed|t)?(?: of| about)?|thought back|long ago|years ago|in the past|flashback|memory|memories)\b/i;
 const NEGATION = /\b(not|never|no longer|n't|didn't|doesn't|don't|wasn't|isn't|couldn't|wouldn't|refused to|failed to|without)\b/i;
@@ -130,6 +142,8 @@ export function parseStory(raw, opts = {}) {
   let title = opts.title || '';
   const firstLine = text.split('\n')[0].trim();
   if (!title && firstLine && firstLine.length < 70 && !/[.!?"]$/.test(firstLine) && text.includes('\n')) { title = firstLine.replace(/^#+\s*/, ''); text = text.slice(firstLine.length).trim(); }
+  // "***", "---", "# Chapter 2" or "Chapter Two" lines are hard scene breaks (chapter cuts)
+  text = text.replace(/^\s*(?:\*\s*\*\s*\*|-{3,}|~{3,}|#{1,3}\s.*|chapter\s+[\w-]+.*|part\s+[\w-]+\s*)\s*$/gim, '\n\n\u00a7BREAK\u00a7\n\n');
   const paragraphs = text.split(/\n\s*\n+/).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean);
   const plain = text.replace(/"[^"]*"/g, ' ');
 
@@ -246,17 +260,20 @@ export function parseStory(raw, opts = {}) {
   };
   const touch = (c) => { if (!c || c === 'ALL') return; lastSubj = c; lastByGender[c.gender || 'n'] = c; if (!cur.actorsSeen.includes(c)) cur.actorsSeen.push(c); };
 
+  let hardBreak = false;
   paragraphs.forEach((para, pi) => {
+    if (para === '\u00a7BREAK\u00a7') { hardBreak = true; return; }
     const sents = sentenceSplit(para);
     sents.forEach((sent, si) => {
       const sentLoc = detectLocation(sent.replace(/"[^"]*"/g, ''), true);
       const tm = TIME_WORDS.find(([re]) => re.test(sent)); const wt = WEATHER_WORDS.find(([re]) => re.test(sent));
       const isFlash = FLASHBACK.test(sent);
-      const needNew = !cur || (sentLoc && !sameLoc(sentLoc, locId)) || (si === 0 && pi > 0 && cur.beats.length >= 2) || (SCENE_BREAK.test(sent) && cur.beats.length >= 2) || cur.beats.length >= 7 || (isFlash !== cur.flashback && cur.beats.length >= 1);
+      const needNew = !cur || (hardBreak && cur.beats.length >= 1) || (sentLoc && !sameLoc(sentLoc, locId)) || (si === 0 && pi > 0 && cur.beats.length >= 2) || (SCENE_BREAK.test(sent) && cur.beats.length >= 2) || cur.beats.length >= 7 || (isFlash !== cur.flashback && cur.beats.length >= 1);
       if (tm) time = tm[1];
       if (wt) weather = wt[1];
-      if (needNew) { if (sentLoc && !sameLoc(sentLoc, locId)) locId = sentLoc; newScene('auto', sentLoc ? '' : sent); }
+      if (needNew) { const prevFlash = cur ? cur.flashback : false; if (sentLoc && !sameLoc(sentLoc, locId)) locId = sentLoc; newScene('auto', sentLoc ? '' : sent); cur.cue = sceneCue(sent, hardBreak, isFlash, prevFlash); }
       else { if (tm && !cur.beats.length) cur.bg.time = tm[1]; if (wt) cur.bg.weather = wt[1]; }
+      hardBreak = false;
       if (tm) cur.bg.time = tm[1];
       if (wt) cur.bg.weather = wt[1];
       if (/\bdark\b/i.test(sent) && cur.bg.preset === 'forest') cur.bg.preset = 'darkforest';
@@ -396,10 +413,11 @@ const PREP = '(?:in|into|at|to|through|across|inside|onto|toward|towards|reached
 export function detectLocation(sent, strict = false) {
   const s = sent.toLowerCase();
   let best = null, bestLen = 0;
-  for (const l of LOCATIONS) for (const k of l.kw) { if (k.length > bestLen && new RegExp((strict ? PREP : '\\b') + reEsc(k) + '\\b').test(s)) { best = l.id; bestLen = k.length; } }
+  // the painted landscapes win ties so stories land in the richest sets
+  for (const l of LOCATIONS) for (const k of l.kw) { const score = k.length + (l.painted ? 0.5 : 0); if (score > bestLen && new RegExp((strict ? PREP : '\\b') + reEsc(k) + '\\b').test(s)) { best = l.id; bestLen = score; } }
   return best;
 }
-const FAMILY = { darkforest: 'forest', park: 'meadow', throne: 'castle' };
+const FAMILY = { darkforest: 'forest', park: 'meadow', throne: 'castle', sunlit_forest: 'forest', misty_forest_bridge: 'forest', cherry_blossom_pagoda: 'japan', zen_garden: 'japan' };
 const sameLoc = (a, b) => a === b || (FAMILY[a] || a) === (FAMILY[b] || b);
 
 function makeTitle(cast, scenes) {
@@ -442,6 +460,8 @@ function layoutScene(s, cast, index, opts, carry) {
     if (fb && (fb.motion === 'enter' || (fi >= 3 && (ti == null || ti >= fi) && !['look', 'surprised'].includes(fb.motion)))) { a.enter = true; a.startX = a.x; a.x = a.x <= 0.5 ? -0.18 : 1.18; a.facing = a.x < 0 ? 1 : -1; pos[a.id] = a.x; face[a.id] = a.facing; }
   }
   let t = 0.5; let shot = null; let dialogRun = 0; let lastSpeakerActor = null;
+  // establishing shot: a new place opens wide and drifts in, a return visit cuts straight to the action
+  if (!cont && s.beats.length >= 2) { cams.push({ id: uid('cam'), shot: s.cue === 'sudden' ? 'zoom-in' : 'zoom-out', start: 0, dur: 1.6, ease: 0 }); if (s.cue !== 'sudden') t = 0.9; }
   const lib = opts.characters || CHARACTERS;
   const flies = (c) => { const ch = lib.find((x) => x.id === c.charId); return ch && (ch.species === 'dragon' || ch.wings); };
   const addCam = (shotId, target, dur = 2) => { if (shot === shotId + (target || '')) return; shot = shotId + (target || ''); cams.push({ id: uid('cam'), shot: shotId, target: target || null, start: Math.max(0, t - 0.05), dur }); };
@@ -530,13 +550,39 @@ function layoutScene(s, cast, index, opts, carry) {
   const caption = s.text.join(' ').slice(0, 220);
   const scene = {
     id: s.id, title: sceneTitle(s, index), bg: { preset: s.bg.preset || 'meadow', time: s.bg.time || null, weather: s.bg.weather || null },
-    actors: actors.map(({ startX, enter, ...a }) => a), clips, fx, cams, props: defaultProps(s.bg.preset), transition: index === 0 ? 'fade' : ['fade', 'crossfade', 'wipe', 'iris'][index % 4], filter: s.flashback ? 'flashback' : 'none', music, caption, dur: 0,
+    actors: actors.map(({ startX, enter, ...a }) => a), clips, fx, cams, props: defaultProps(s.bg.preset), ...pickTransition(s, index, opts, music, cont), filter: s.flashback ? 'flashback' : /\b(nightmare|haunted|horror|blood|creepy|monster)\b/i.test(s.text.join(' ')) ? 'horror' : 'none', music, caption, dur: 0,
   };
   scene.dur = autoDuration(scene);
   return scene;
 }
 
-function fxDur(type) { return { explosion: 1.2, lightning: 0.9, fire: 3, fireball: 1.6, smoke: 1.5, sparkle: 1.6, hearts: 2, confetti: 3, notes: 2.5, question: 1.4, exclaim: 1, dizzy: 2, zzz: 3, rainbow: 3 }[type] || 1.5; }
+// ---- story-aware editing: how should we get INTO this scene?
+function sceneCue(sent, hard, isFlash, prevFlash) {
+  if (hard) return 'chapter';
+  if (isFlash && !prevFlash) return 'flashback-in';
+  if (!isFlash && prevFlash) return 'flashback-out';
+  if (/\b(suddenly|all of a sudden|out of nowhere|without warning|bang|crash|boom)\b/i.test(sent)) return 'sudden';
+  if (/\b(years later|months later|weeks later|days later|the next (?:day|morning|week|year)|next morning|long after|time passed|seasons? passed)\b/i.test(sent)) return 'timeskip';
+  if (/\b(hours later|minutes later|moments later|soon after|later that|that night|that evening|afterwards)\b/i.test(sent)) return 'later';
+  if (/\b(meanwhile|elsewhere|at the same time|back at|back in)\b/i.test(sent)) return 'meanwhile';
+  if (/\b(dream(?:s|ed|t)?|imagin\w+|vision)\b/i.test(sent)) return 'dream';
+  return null;
+}
+const ACTION_MOTIONS = new Set(['punch', 'kick', 'slash', 'run', 'roar', 'fall', 'block', 'push', 'fly', 'shout', 'cast']);
+// Stores the *editorial intent* of the cut; the engine turns it into a style-appropriate transition at render time
+function pickTransition(s, index, opts, music, cont) {
+  if (index === 0) return { transition: 'auto', cue: 'open' };
+  if (s.cue) return { transition: 'auto', cue: s.cue };
+  const action = s.beats.filter((b) => ACTION_MOTIONS.has(b.motion)).length;
+  const firstAction = s.beats[0] && ACTION_MOTIONS.has(s.beats[0].motion);
+  if (firstAction || (action >= 3 && music === 'epic')) return { transition: 'auto', cue: 'action' };
+  if (music === 'mystery') return { transition: 'auto', cue: 'tense' };
+  if (music === 'sad' || music === 'calm') return { transition: 'auto', cue: 'calm' };
+  if (cont) return { transition: 'auto', cue: 'continuous' };
+  return { transition: 'auto' };
+}
+
+function fxDur(type) { return EFFECTS[type]?.dur || { explosion: 1.2, lightning: 0.9, fire: 3, fireball: 1.6, smoke: 1.5, sparkle: 1.6, hearts: 2, confetti: 3, notes: 2.5, question: 1.4, exclaim: 1, dizzy: 2, zzz: 3, rainbow: 3 }[type] || 1.5; }
 
 function moodFor(s) {
   const all = s.text.join(' ').toLowerCase() + ' ' + s.beats.map((b) => b.motion).join(' ');

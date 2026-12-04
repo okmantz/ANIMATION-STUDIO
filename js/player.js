@@ -1,5 +1,5 @@
 // Real-time player: drives rendering, sound effects, music and voices; also handles exports.
-import { renderFrame, totalDuration, locate, sceneDuration, worldSize, sceneStart, castMember } from './engine.js';
+import { renderFrame, totalDuration, locate, sceneDuration, worldSize, sceneStart, castMember, preloadProject } from './engine.js';
 import { getMotion } from './motions.js';
 import { AudioEngine, Voice } from './audio.js';
 import { GifWriter } from './gif.js';
@@ -12,7 +12,7 @@ export class Player {
     this.canvas = canvas; this.o = o; this.t = 0; this.playing = false; this.project = null; this.raf = 0;
     this.sound = o.sound !== false; this.voices = !!o.voices; this.loopScene = null; this.selected = null;
   }
-  setProject(p, custom) { this.project = p; this.custom = custom || []; this.t = Math.min(this.t, this.duration()); this.draw(); }
+  setProject(p, custom) { this.project = p; this.custom = custom || []; this.t = Math.min(this.t, this.duration()); this.draw(); preloadProject(p).then(() => { if (this.project === p && !this.playing) this.draw(); }); }
   duration() { if (!this.project) return 0; if (this.loopScene != null) return sceneDuration(this.project.scenes[this.loopScene]); return totalDuration(this.project); }
   draw() {
     if (!this.project) return;
@@ -83,7 +83,8 @@ export function pickVideoMime() {
   return cands.find((m) => MediaRecorder.isTypeSupported(m)) || null;
 }
 
-export function exportVideo(project, { height = 720, fps = 30, sound = true, custom = [], onProgress, signal } = {}) {
+export async function exportVideo(project, { height = 720, fps = 30, sound = true, custom = [], onProgress, signal } = {}) {
+  await preloadProject(project);
   return new Promise((resolve, reject) => {
     const mime = pickVideoMime();
     if (!mime) return reject(new Error('Video recording is not supported in this browser. Try Chrome, Edge or Safari 14.1+.'));
@@ -112,6 +113,7 @@ export function exportVideo(project, { height = 720, fps = 30, sound = true, cus
 }
 
 export async function exportGif(project, { width = 480, fps = 12, custom = [], onProgress, signal } = {}) {
+  await preloadProject(project);
   const { W, H } = worldSize(project.aspect);
   const c = document.createElement('canvas'); c.width = width; c.height = Math.round((H / W) * width);
   const ctx = c.getContext('2d', { willReadFrequently: true });

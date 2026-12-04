@@ -85,6 +85,12 @@ export function getImage(src) {
   if (!im) { im = new Image(); im.src = src; imgCache.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+// Resolves when an image is decoded (or failed) — used before exports so painted sets never pop in
+export function loadImage(src) {
+  getImage(src); const im = imgCache.get(src);
+  if (!im || (im.complete && im.naturalWidth)) return Promise.resolve(im);
+  return new Promise((res) => { im.addEventListener('load', () => res(im), { once: true }); im.addEventListener('error', () => res(null), { once: true }); });
+}
 export function download(name, blobOrUrl) {
   const a = document.createElement('a');
   const url = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
