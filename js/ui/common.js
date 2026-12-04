@@ -76,7 +76,7 @@ export async function saveWithThumb(p) {
 }
 
 export function blankScene(project, preset = 'meadow') {
-  return { id: uid('scene'), title: 'New scene', dur: 5, bg: { preset, time: null, weather: null }, actors: [], clips: [], fx: [], cams: [], props: [], transition: 'fade', filter: 'none', music: 'adventure', caption: '' };
+  return { id: uid('scene'), title: 'New scene', dur: 5, bg: { preset, time: null, weather: null }, actors: [], clips: [], fx: [], cams: [], props: [], transition: 'auto', filter: 'none', music: 'adventure', caption: '' };
 }
 export function relayout(scene) { if (scene.autoDur !== false) scene.dur = autoDuration(scene); }
 export { clone, uid };

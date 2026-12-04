@@ -4,9 +4,9 @@ import { Projects } from '../store.js';
 import { icon, toast, sheet, modal, confirmBox, promptBox, seg, slider, bindControls, el } from './kit.js';
 import { esc, fmtTime, clone, uid, debounce, clamp } from '../util.js';
 import { Player, audio } from '../player.js';
-import { worldSize, sceneDuration, autoDuration, hitTest, SHOTS, TRANSITIONS, FILTERS, evalActor, castMember } from '../engine.js';
+import { worldSize, sceneDuration, autoDuration, hitTest, SHOTS, TRANSITIONS, FILTERS, evalActor, castMember, sceneTransition } from '../engine.js';
 import { MOTIONS, getMotion } from '../motions.js';
-import { LOC_BY_ID, TIMES, WEATHER, EFFECTS, PROPS, GROUND } from '../world.js';
+import { LOC_BY_ID, TIMES, WEATHER, EFFECTS, PROPS, GROUND, PROP_CATS, FX_CATS } from '../world.js';
 import { EXPRESSIONS, EXPR_EMOJI } from '../rig.js';
 import { MOODS } from '../audio.js';
 import { sceneThumb, saveWithThumb, blankScene, charThumb } from './common.js';
@@ -295,8 +295,9 @@ export default async function (view, [id], q) {
     <div class="field"><span>Time of day</span>${seg('time', [['', 'Auto'], ...TIMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], s.bg?.time || '')}</div>
     <div class="field"><span>Weather & atmosphere</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(s.bg?.weather || 'none') === w ? 'on' : ''}" data-a="weather" data-v="${w}">${w}</button>`).join('')}</div></div>
     <div class="grid2"><label class="field"><span>Music</span><select class="input" data-f="s.music">${MOODS.map((m) => `<option value="${m.id}" ${s.music === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
-    <label class="field"><span>Transition in</span><select class="input" data-f="s.transition">${TRANSITIONS.map((t) => `<option ${s.transition === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
-    <label class="field"><span>Colour filter</span><select class="input" data-f="s.filter">${FILTERS.map((t) => `<option ${s.filter === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="field"><span>Transition in</span><select class="input" data-f="s.transition"><option value="auto" ${!s.transition || s.transition === 'auto' ? 'selected' : ''}>Auto (matches story &amp; style)</option>${['snappy', 'smooth', 'stylish'].map((g) => `<optgroup label="${g[0].toUpperCase() + g.slice(1)}">${TRANSITIONS.filter((t) => t.feel === g).map((t) => `<option value="${t.id}" ${s.transition === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+    ${slider('tdur', 'Transition length (s)', s.transDur ?? sceneTransition(project, s).dur, 0, 2.5, 0.05)}
+    <label class="field"><span>Colour filter</span><select class="input" data-f="s.filter">${FILTERS.map((t) => `<option value="${t.id}" ${(s.filter || 'none') === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>
     <label class="field"><span>Narration caption</span><textarea class="input" rows="3" data-f="s.caption" placeholder="Shown at the bottom of the screen">${esc(s.caption || '')}</textarea></label>
     <label class="field"><span>Title card text</span><input class="input" data-f="s.titleCard" value="${esc(s.titleCard?.text || '')}" placeholder="Big centred text (optional)"/></label>
     <div class="field"><span>Duration</span><label class="toggle"><input type="checkbox" data-f="s.autoDur" ${s.autoDur !== false ? 'checked' : ''}/><span></span>Fit to actions automatically</label>${s.autoDur === false ? slider('sdur', 'Length (s)', sceneDuration(s), 1, 60, 0.5) : ''}</div>
@@ -333,7 +334,7 @@ export default async function (view, [id], q) {
   function fxInsp(s, f) {
     const e = EFFECTS[f.type];
     return `${head(`${e?.emoji || ''} ${e?.name || f.type}`, 'Visual effect')}
-    <div class="field"><span>Effect</span><div class="tile-grid">${Object.entries(EFFECTS).map(([k, v]) => `<button class="${k === f.type ? 'on' : ''}" data-a="fxtype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div></div>
+    <div class="field"><span>Effect</span>${catGrid(EFFECTS, FX_CATS, (k, v) => `<button class="${k === f.type ? 'on' : ''}" data-a="fxtype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, '')}</div>
     ${timing(f, sceneDuration(s))}
     <label class="field"><span>Attach to</span><select class="input" data-f="f.actorId"><option value="">Free position</option>${s.actors.map((a) => `<option value="${a.id}" ${f.actorId === a.id ? 'selected' : ''}>${esc(castMember(project, a.castId)?.name || '?')}</option>`).join('')}</select></label>
     ${!f.actorId ? slider('fx', 'Horizontal', f.x ?? 0.5, 0, 1, 0.01) + slider('fy', 'Vertical', f.y ?? 0.6, 0, 1, 0.01) : ''}
@@ -351,7 +352,7 @@ export default async function (view, [id], q) {
   function propInsp(s, p) {
     const d = PROPS[p.type];
     return `${head(`${d?.emoji || ''} ${d?.name || p.type}`, 'Prop')}
-    <div class="field"><span>Type</span><div class="tile-grid">${Object.entries(PROPS).map(([k, v]) => `<button class="${k === p.type ? 'on' : ''}" data-a="proptype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div></div>
+    <div class="field"><span>Type</span>${catGrid(PROPS, PROP_CATS, (k, v) => `<button class="${k === p.type ? 'on' : ''}" data-a="proptype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, '')}</div>
     ${slider('px', 'Horizontal', p.x, -0.2, 1.2, 0.01)}${slider('py', 'Vertical', p.y ?? GROUND, 0.3, 1.05, 0.01)}${slider('ps', 'Size', p.s || 1, 0.2, 3, 0.05)}
     <div class="toggles"><label class="toggle"><input type="checkbox" data-f="p.flip" ${p.flip ? 'checked' : ''}/><span></span>Mirror</label><label class="toggle"><input type="checkbox" data-f="p.front" ${p.front ? 'checked' : ''}/><span></span>In front of characters</label></div>
     <div class="insp-actions"><button class="btn soft sm" data-a="dupitem">${icon('copy', 15)}Duplicate</button><button class="btn ghost sm danger" data-a="delitem">${icon('trash', 15)}Delete</button></div>`;
@@ -364,7 +365,8 @@ export default async function (view, [id], q) {
     switch (key) {
       case 's.title': s.title = v; commit('stitle', { ...keep, quiet: true }); renderScenesSoon(); return;
       case 's.music': s.music = v; break;
-      case 's.transition': s.transition = v; break;
+      case 's.transition': s.transition = v; delete s.transDur; break;
+      case 'tdur': s.transDur = v; commit('tdur', keep); return;
       case 's.filter': s.filter = v; break;
       case 's.caption': s.caption = v; commit('scap', keep); return;
       case 's.titleCard': if (v.trim()) s.titleCard = { ...(s.titleCard || {}), text: v }; else delete s.titleCard; commit('stc', keep); return;
@@ -503,7 +505,7 @@ export default async function (view, [id], q) {
     };
   }
   function addFx() {
-    const sh = sheet({ title: 'Add an effect', body: `<div class="tile-grid big">${Object.entries(EFFECTS).map(([k, v]) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div>` });
+    const sh = sheet({ title: 'Add an effect', body: catGrid(EFFECTS, FX_CATS, (k, v) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, 'big') });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; sh.close();
       const s = scene(); const aid = sel?.kind === 'actor' ? sel.id : sel?.kind === 'clip' ? findItem('clip', sel.id)?.actorId : null;
       const f = { id: uid('fx'), type: b.dataset.v, start: Math.round(player.t * 10) / 10, dur: EFFECTS[b.dataset.v].dur, actorId: ['explosion', 'lightning', 'confetti', 'rainbow'].includes(b.dataset.v) ? null : aid, x: 0.5, y: b.dataset.v === 'rainbow' ? 0.75 : 0.6, s: 1 };
@@ -517,7 +519,7 @@ export default async function (view, [id], q) {
       s.cams.push(c); sel = { kind: 'cam', id: c.id }; commit('addcam'); };
   }
   function addProp() {
-    const sh = sheet({ title: 'Add a prop', body: `<div class="tile-grid big">${Object.entries(PROPS).map(([k, v]) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div>` });
+    const sh = sheet({ title: 'Add a prop', body: catGrid(PROPS, PROP_CATS, (k, v) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, 'big') });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; sh.close();
       const s = scene(); const p = { id: uid('prop'), type: b.dataset.v, x: 0.5, y: GROUND, s: 1, flip: false, front: false }; (s.props = s.props || []).push(p); sel = { kind: 'prop', id: p.id }; commit('addprop'); toast('Drag the prop on the stage to place it'); };
   }
@@ -553,4 +555,12 @@ export default async function (view, [id], q) {
   render(); fit(); setTimeout(fit, 50);
   if (!localStorage.getItem('as.edTour')) { localStorage.setItem('as.edTour', '1'); setTimeout(() => toast('Tip: tap a character on stage to select it, then use + Action. Drag clips on the timeline to retime.', 'info', 4500), 600); }
   return () => { player.destroy(); removeEventListener('resize', fit); document.removeEventListener('keydown', onKey); persist(); saveWithThumb(project); };
+}
+
+// Tile grid split into labelled categories (Trees, Water, Magic, Action…)
+function catGrid(table, cats, btn, cls) {
+  const groups = {};
+  for (const [k, v] of Object.entries(table)) (groups[v.cat || 'Other'] ||= []).push([k, v]);
+  const order = [...cats, ...Object.keys(groups).filter((c) => !cats.includes(c))];
+  return order.filter((c) => groups[c]).map((c) => `<div class="cat-label">${c}</div><div class="tile-grid ${cls}">${groups[c].map(([k, v]) => btn(k, v)).join('')}</div>`).join('');
 }

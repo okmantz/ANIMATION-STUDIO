@@ -89,7 +89,7 @@ export default async function (view, params, q) {
     const idx = Math.min(proj.scenes.length - 1, 0);
     STYLES.forEach((s) => {
       const b = document.createElement('button'); b.className = 'style-card' + (s.id === st.style ? ' on' : '');
-      b.innerHTML = `<canvas width="320" height="180"></canvas><div><b>${s.name}</b><small>${s.desc}</small></div>`;
+      b.innerHTML = `<canvas width="320" height="180"></canvas><div><b>${s.name}</b><small>${s.desc}</small>${s.vibe ? `<small class="vibe">${s.vibe}</small>` : ""}</div>`;
       const cv = b.querySelector('canvas'); const { W, H } = worldSize('16:9');
       const p = { ...proj, style: s.id, aspect: '16:9' };
       try { renderFrame(cv, p, sceneStart(p, idx) + Math.min(2.6, p.scenes[idx].dur * 0.5), { customMotions: App.motions, transitions: false, noIntroFade: true }); } catch (e) { console.warn(e); }

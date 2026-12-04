@@ -146,12 +146,16 @@ export function beats(project, s) {
 }
 
 export function pickLocation(onPick) {
-  const s = sheet({ title: 'Choose a location', body: `${App.locs.length ? `<h4 class="sub">My locations</h4><div class="loc-grid" data-mine></div>` : ''}<h4 class="sub">Presets</h4><div class="loc-grid" data-pre></div>
+  const s = sheet({ title: 'Choose a location', body: `${App.locs.length ? `<h4 class="sub">My locations</h4><div class="loc-grid" data-mine></div>` : ''}<h4 class="sub">Painted landscapes</h4><div class="loc-grid" data-painted></div><h4 class="sub">Illustrated sets</h4><div class="loc-grid" data-pre></div>
     <label class="btn soft block">${icon('image', 16)}Use my own background image<input type="file" accept="image/*" hidden data-img/></label>` });
   const tile = (name, emoji, draw, onClick) => { const b = document.createElement('button'); b.className = 'loc-tile'; b.innerHTML = `<canvas width="240" height="135"></canvas><span>${emoji || ''} ${esc(name)}</span>`; draw(b.querySelector('canvas')); b.onclick = () => { s.close(); onClick(); }; return b; };
   import('./common.js').then(({ locThumb }) => {
     const pre = s.body.querySelector('[data-pre]');
-    for (const l of LOCATIONS) pre.appendChild(tile(l.name, l.emoji, (c) => locThumb(c, { preset: l.id }, [], 1), () => onPick({ preset: l.id, time: null, weather: null })));
+    const painted = s.body.querySelector('[data-painted]');
+    for (const l of LOCATIONS) {
+      if (l.painted) { const b = document.createElement('button'); b.className = 'loc-tile'; b.innerHTML = `<img src="${l.painted}" alt="" loading="lazy" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block"/><span>${esc(l.name)}</span>`; b.onclick = () => { s.close(); onPick({ preset: l.id, time: null, weather: null }); }; painted.appendChild(b); }
+      else pre.appendChild(tile(l.name, l.emoji, (c) => locThumb(c, { preset: l.id }, [], 1), () => onPick({ preset: l.id, time: null, weather: null })));
+    }
     const mine = s.body.querySelector('[data-mine]');
     if (mine) for (const l of App.locs) mine.appendChild(tile(l.name, '⭐', (c) => locThumb(c, l.data.bg, l.data.props || [], 1), () => onPick(clone(l.data.bg), clone(l.data.props || []).map((p) => ({ ...p, id: uid('prop') })))));
   });

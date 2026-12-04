@@ -2,7 +2,7 @@
 import { App, go } from '../app.js';
 import { Library, Projects } from '../store.js';
 import { CHARACTERS, SKINS, HAIR_COLORS, CLOTH_COLORS, newCharacterTemplate } from '../characters.js';
-import { HAIR, HATS, ITEMS, EXPRESSIONS, EXPR_EMOJI, DEFAULT_RIG, REST } from '../rig.js';
+import { HAIR, HATS, ITEMS, EXPRESSIONS, EXPR_EMOJI, DEFAULT_RIG, REST, TOPS, BOTTOMS, SHOES, BACKS, ACCESSORIES } from '../rig.js';
 import { MOTIONS } from '../motions.js';
 import { Voice } from '../audio.js';
 import { icon, toast, seg, swatches, slider, bindControls, promptBox } from './kit.js';
@@ -10,9 +10,8 @@ import { esc, clone, fileToDataURL, debounce } from '../util.js';
 import { drawCharStage, saveWithThumb } from './common.js';
 import { drawHandles, pickJoint, dragJoint } from './poser.js';
 
-const TOPS = ['tshirt', 'longsleeve', 'hoodie', 'tank', 'suit', 'coat', 'robe', 'dress', 'armor', 'spacesuit', 'none'];
-const BOTTOMS = ['pants', 'shorts', 'skirt', 'none'];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const cap = (s) => (s[0].toUpperCase() + s.slice(1)).replace(/([a-z])([A-Z])/g, '$1 $2');
+const chips = (act, list, cur) => `<div class="chips wrap">${list.map((h) => `<button class="chip sm ${cur === h ? 'on' : ''}" data-a="${act}" data-v="${h}">${cap(h)}</button>`).join('')}</div>`;
 const PREVIEW_MOTIONS = ['idle', 'walk', 'run', 'wave', 'talk', 'dance', 'jump', 'punch', 'cheer', 'sneak', 'cast', 'slash'];
 
 export default async function (view, [id], q) {
@@ -78,19 +77,21 @@ export default async function (view, [id], q) {
   const changed = () => { dirty = true; };
   const panels = {
     body: () => `
-      <div class="field"><span>Species</span><div class="tile-grid">${[['human', '🧑', 'Human'], ['robot', '🤖', 'Robot'], ['dragon', '🐉', 'Dragon'], ['cat', '🐱', 'Cat'], ['ghost', '👻', 'Ghost']].map(([v, e, l]) => `<button class="${(ch.species || 'human') === v ? 'on' : ''}" data-a="species" data-v="${v}"><span>${e}</span>${l}</button>`).join('')}</div></div>
+      <div class="field"><span>Species</span><div class="tile-grid">${[['human', '🧑', 'Human'], ['robot', '🤖', 'Robot'], ['dragon', '🐉', 'Dragon'], ['cat', '🐱', 'Cat'], ['ghost', '👻', 'Ghost'], ['alien', '👽', 'Alien']].map(([v, e, l]) => `<button class="${(ch.species || 'human') === v ? 'on' : ''}" data-a="species" data-v="${v}"><span>${e}</span>${l}</button>`).join('')}</div></div>
       <div class="field"><span>${ch.species === 'robot' ? 'Metal colour' : ch.species === 'dragon' || ch.species === 'cat' ? 'Body colour' : 'Skin tone'}</span>${swatches('skin', SKINS.concat(['#b8c4d6', '#2f9e5a', '#f5a524', '#eef2ff']), ch.skin)}</div>
       ${ch.species === 'dragon' ? `<div class="field"><span>Belly</span>${swatches('belly', ['#f6e3a1', '#ffd1a1', '#e0f2fe', '#fde68a', '#fecaca'], ch.belly || '#f6e3a1')}</div>` : ''}
       <div class="field"><span>Body presets</span><div class="chips wrap">${[['Child', { height: 0.8, build: 0.9, head: 1.15, arm: 0.9, leg: 0.85, torso: 0.85, shoulders: 0.9 }], ['Teen', { height: 0.92, build: 0.92, head: 1.05, arm: 0.97, leg: 0.97, torso: 0.93, shoulders: 0.95 }], ['Adult', DEFAULT_RIG], ['Strong', { height: 1.05, build: 1.3, head: 0.95, arm: 1.05, leg: 1, torso: 1.05, shoulders: 1.25 }], ['Tall & slim', { height: 1.12, build: 0.82, head: 0.95, arm: 1.08, leg: 1.15, torso: 1.05, shoulders: 0.92 }], ['Chibi', { height: 0.7, build: 1, head: 1.45, arm: 0.75, leg: 0.7, torso: 0.75, shoulders: 0.9 }]].map(([l, r], i) => `<button class="chip sm" data-a="bodypreset" data-v="${i}">${l}</button>`).join('')}</div></div>
       ${slider('rig.height', 'Height', ch.rig.height, 0.6, 1.4, 0.01)}${slider('rig.build', 'Build', ch.rig.build, 0.7, 1.5, 0.01)}
       <div class="field"><span>Gender (for voice & story matching)</span>${seg('gender', [['f', 'Female'], ['m', 'Male'], ['n', 'Neutral']], ch.gender || 'n')}</div>`,
     face: () => `
-      <div class="field"><span>Eyes</span>${seg('eyes.style', [['round', 'Round'], ['oval', 'Oval'], ['anime', 'Anime'], ['dot', 'Dot']], ch.eyes.style)}</div>
+      <p class="muted small">Eye shape follows the movie's art style (big glossy anime eyes, round cartoon eyes, ink-dot storybook eyes…).</p>
       <div class="field"><span>Eye colour</span>${swatches('eyes.color', ['#3b2a1e', '#2f7bd1', '#3b7a3a', '#6b21a8', '#0ea5e9', '#16a34a', '#a16207', '#111111'], ch.eyes.color || '#3b2a1e')}</div>
       <div class="field"><span>Eyebrows</span>${seg('brows', [['', 'Normal'], ['thick', 'Thick']], ch.brows || '')}</div>
       <div class="field"><span>Head shape</span>${seg('headShape', [['', 'Round'], ['wide', 'Wide'], ['long', 'Long']], ch.headShape || '')}</div>
-      <div class="field"><span>Facial hair</span>${seg('beard', [['none', 'None'], ['mustache', 'Mustache'], ['beard', 'Beard'], ['wizard', 'Long beard']], ch.beard || 'none')}</div>
-      <div class="field"><span>Glasses</span>${seg('glasses', [['none', 'None'], ['round', 'Round'], ['shades', 'Shades']], ch.glasses || 'none')}</div>
+      <div class="field"><span>Facial hair</span>${chips('beard', ['none', 'stubble', 'mustache', 'goatee', 'beard', 'full', 'wizard'], ch.beard || 'none')}</div>
+      <div class="field"><span>Glasses</span>${seg('glasses', [['none', 'None'], ['round', 'Round'], ['square', 'Square'], ['shades', 'Shades']], ch.glasses || 'none')}
+      <label class="toggle"><input type="checkbox" data-f="freckles" ${ch.freckles ? 'checked' : ''}/><span></span>Freckles</label>
+      <label class="toggle"><input type="checkbox" data-f="blush" ${ch.blush ? 'checked' : ''}/><span></span>Rosy cheeks</label></div>
       <label class="toggle"><input type="checkbox" data-f="blush" ${ch.blush ? 'checked' : ''}/><span></span>Rosy cheeks</label>
       <div class="field"><span>Photo face</span><p class="muted small">Use a photo as this character's face (cropped to a circle). Great for putting yourself or friends in a story.</p>
         <div class="row gap"><label class="btn soft sm">${icon('image', 15)}${ch.headImage ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" hidden data-photo/></label>${ch.headImage ? `<button class="btn ghost sm" data-a="nophoto">${icon('x', 15)}Remove</button>` : ''}</div></div>`,
@@ -104,15 +105,17 @@ export default async function (view, [id], q) {
       <div class="field"><span>Top colour</span>${swatches('top.color', CLOTH_COLORS, ch.top.color)}</div>
       <div class="field"><span>Accent colour</span>${swatches('top.color2', CLOTH_COLORS, ch.top.color2 || '#ffffff')}</div>
       <div class="field"><span>Pattern</span>${seg('top.pattern', [['', 'Plain'], ['stripes', 'Stripes'], ['star', 'Star']], ch.top.pattern || '')}</div>
-      <div class="field"><span>Bottoms</span>${seg('bottom.style', BOTTOMS.map((b) => [b, cap(b)]), ch.bottom.style)}</div>
+      <div class="field"><span>Bottoms</span>${chips('bottom', BOTTOMS, ch.bottom.style)}</div>
       <div class="field"><span>Bottoms colour</span>${swatches('bottom.color', CLOTH_COLORS, ch.bottom.color || '#2f3446')}</div>
-      <div class="field"><span>Shoes</span>${swatches('shoes', ['#2a2a33', '#3a2a1e', '#7a5230', '#ffffff', '#e5484d', '#ec4899', '#0ea5e9', '#facc15'], ch.shoes || '#2a2a33')}</div>`,
+      <div class="field"><span>Shoes</span>${swatches('shoes', ['#2a2a33', '#3a2a1e', '#7a5230', '#ffffff', '#e5484d', '#ec4899', '#0ea5e9', '#facc15'], ch.shoes || '#2a2a33')}${chips('shoeStyle', SHOES, ch.shoeStyle || 'shoe')}</div>`,
     extras: () => `
       <div class="field"><span>Holding</span><div class="chips wrap">${ITEMS.map((h) => `<button class="chip sm ${(ch.item || 'none') === h ? 'on' : ''}" data-a="item" data-v="${h}">${cap(h)}</button>`).join('')}</div></div>
+      <div class="field"><span>On their back</span>${chips('back', BACKS, ch.back || 'none')}</div>
+      <div class="field"><span>Accessories (tap to toggle)</span><div class="chips wrap">${ACCESSORIES.map((h) => `<button class="chip sm ${(ch.acc || []).includes(h) ? 'on' : ''}" data-a="acc" data-v="${h}">${cap(h)}</button>`).join('')}</div></div>
       <label class="toggle"><input type="checkbox" data-f="cape.on" ${ch.cape.on ? 'checked' : ''}/><span></span>Cape</label>
       ${ch.cape.on ? `<div class="field">${swatches('cape.color', CLOTH_COLORS, ch.cape.color)}</div>` : ''}
       <label class="toggle"><input type="checkbox" data-f="wings" ${ch.wings ? 'checked' : ''}/><span></span>Wings (lets them fly)</label>
-      ${ch.wings ? `<div class="field">${seg('wingStyle', [['', 'Feathered'], ['bat', 'Bat']], ch.wingStyle || '')}${swatches('wingColor', ['#ffffff', '#d9f7ff', '#1f2230', '#facc15', '#ec4899', '#8b5cf6'], ch.wingColor || '#ffffff')}</div>` : ''}
+      ${ch.wings ? `<div class="field">${seg('wingStyle', [['', 'Feathered'], ['fairy', 'Fairy'], ['bat', 'Bat']], ch.wingStyle || '')}${swatches('wingColor', ['#ffffff', '#d9f7ff', '#1f2230', '#facc15', '#ec4899', '#8b5cf6'], ch.wingColor || '#ffffff')}</div>` : ''}
       <label class="toggle"><input type="checkbox" data-f="tail" ${ch.tail ? 'checked' : ''}/><span></span>Tail</label>
       <label class="toggle"><input type="checkbox" data-f="antenna" ${ch.antenna ? 'checked' : ''}/><span></span>Antenna</label>
       <label class="field"><span>Story keywords</span><input class="input" data-f="keywords" value="${esc((ch.keywords || []).join(', '))}" placeholder="e.g. hero, my sister"/><small class="muted">When a story mentions these words, this character is cast automatically.</small></label>`,
@@ -138,9 +141,9 @@ export default async function (view, [id], q) {
   $('[data-say]').onclick = () => Voice.speak(`Hi! I'm ${ch.name}.`, ch.voice);
   $('[data-random]').onclick = () => {
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
-    if (ch.species === 'human' || !ch.species) { ch.skin = pick(SKINS.slice(0, 8)); ch.hair.style = pick(HAIR); ch.hair.color = pick(HAIR_COLORS); ch.eyes.style = pick(['round', 'oval', 'anime']); }
-    ch.top.style = pick(TOPS.slice(0, 7)); ch.top.color = pick(CLOTH_COLORS); ch.top.color2 = pick(CLOTH_COLORS); ch.bottom.style = pick(['pants', 'shorts', 'skirt']); ch.bottom.color = pick(CLOTH_COLORS);
-    ch.hat.style = Math.random() < 0.6 ? 'none' : pick(HATS); ch.hat.color = pick(CLOTH_COLORS); ch.glasses = Math.random() < 0.8 ? 'none' : pick(['round', 'shades']);
+    if (ch.species === 'human' || !ch.species) { ch.skin = pick(SKINS.slice(0, 8)); ch.hair.style = pick(HAIR); ch.hair.color = pick(HAIR_COLORS); }
+    ch.top.style = pick(['tshirt', 'longsleeve', 'hoodie', 'sweater', 'cardigan', 'plaid', 'jacket', 'leather', 'blazer', 'vest', 'jersey', 'overalls']); ch.shoeStyle = pick(['sneaker', 'shoe', 'boot']); ch.top.color = pick(CLOTH_COLORS); ch.top.color2 = pick(CLOTH_COLORS); ch.bottom.style = pick(['pants', 'jeans', 'cargo', 'shorts', 'skirt', 'pleated', 'leggings']); ch.bottom.color = pick(CLOTH_COLORS);
+    ch.hat.style = Math.random() < 0.6 ? 'none' : pick(HATS); ch.hat.color = pick(CLOTH_COLORS); ch.glasses = Math.random() < 0.8 ? 'none' : pick(['round', 'square', 'shades']);
     changed(); renderPanel();
   };
   const nameEl = $('[data-name]'); nameEl.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } }; nameEl.oninput = () => { ch.name = nameEl.textContent.trim(); changed(); };
@@ -157,12 +160,17 @@ export default async function (view, [id], q) {
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return; const v = b.dataset.v;
     switch (b.dataset.a) {
-      case 'species': ch.species = v; if (v === 'robot') ch.skin = '#b8c4d6'; if (v === 'dragon') { ch.skin = '#2f9e5a'; ch.belly = ch.belly || '#f6e3a1'; } if (v === 'cat') ch.skin = '#f5a524'; if (v === 'ghost') ch.skin = '#eef2ff'; renderPanel(); break;
+      case 'species': ch.species = v; if (v === 'robot') ch.skin = '#b8c4d6'; if (v === 'dragon') { ch.skin = '#2f9e5a'; ch.belly = ch.belly || '#f6e3a1'; } if (v === 'cat') ch.skin = '#f5a524'; if (v === 'ghost') ch.skin = '#eef2ff'; if (v === 'alien') ch.skin = '#8fd16a'; renderPanel(); break;
       case 'bodypreset': { const presets = [{ height: 0.8, build: 0.9, head: 1.15, arm: 0.9, leg: 0.85, torso: 0.85, shoulders: 0.9 }, { height: 0.92, build: 0.92, head: 1.05, arm: 0.97, leg: 0.97, torso: 0.93, shoulders: 0.95 }, DEFAULT_RIG, { height: 1.05, build: 1.3, head: 0.95, arm: 1.05, leg: 1, torso: 1.05, shoulders: 1.25 }, { height: 1.12, build: 0.82, head: 0.95, arm: 1.08, leg: 1.15, torso: 1.05, shoulders: 0.92 }, { height: 0.7, build: 1, head: 1.45, arm: 0.75, leg: 0.7, torso: 0.75, shoulders: 0.9 }]; ch.rig = { ...presets[+v] }; renderPanel(); break; }
       case 'hair': ch.hair.style = v; break;
       case 'hat': ch.hat.style = v; break;
-      case 'top': ch.top.style = v; if (v === 'dress' || v === 'robe' || v === 'spacesuit') ch.bottom.style = 'none'; else if (ch.bottom.style === 'none') ch.bottom.style = 'pants'; break;
+      case 'top': ch.top.style = v; if (['dress', 'robe', 'spacesuit', 'onesie', 'hero'].includes(v)) ch.bottom.style = 'none'; else if (ch.bottom.style === 'none') ch.bottom.style = 'pants'; break;
       case 'item': ch.item = v; break;
+      case 'bottom': ch.bottom.style = v; break;
+      case 'shoeStyle': ch.shoeStyle = v; break;
+      case 'back': ch.back = v; break;
+      case 'beard': ch.beard = v === 'none' ? null : v; break;
+      case 'acc': { ch.acc = ch.acc || []; const i = ch.acc.indexOf(v); if (i >= 0) ch.acc.splice(i, 1); else ch.acc.push(v); b.classList.toggle('on', i < 0); changed(); return; }
       case 'nophoto': delete ch.headImage; renderPanel(); break;
       case 'rigreset': ch.rig = { ...DEFAULT_RIG }; renderPanel(); break;
       case 'poserest': Object.assign(testPose, REST); break;

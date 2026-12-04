@@ -1,7 +1,7 @@
 // Location Studio: base set, time, weather, custom image and draggable props.
 import { App, go } from '../app.js';
 import { Library } from '../store.js';
-import { LOCATIONS, LOC_BY_ID, TIMES, WEATHER, PROPS, GROUND } from '../world.js';
+import { LOCATIONS, LOC_BY_ID, TIMES, WEATHER, PROPS, GROUND, PROP_CATS } from '../world.js';
 import { icon, toast, seg, slider, bindControls, sheet } from './kit.js';
 import { esc, clone, uid, clamp, fileToDataURL } from '../util.js';
 import { locThumb } from './common.js';
@@ -79,7 +79,7 @@ export default async function (view, [id]) {
     if (k === 'px') p.x = v; if (k === 'py') p.y = v; if (k === 'ps') p.s = v; if (k === 'front') p.front = v;
   });
   $('[data-addprop]').onclick = () => {
-    const s = sheet({ title: 'Add a prop', body: `<div class="tile-grid big">${Object.entries(PROPS).map(([k, v]) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div>` });
+    const s = sheet({ title: 'Add a prop', body: (() => { const g = {}; for (const [k, v] of Object.entries(PROPS)) (g[v.cat || 'Other'] ||= []).push([k, v]); return [...PROP_CATS, 'Other'].filter((c) => g[c]).map((c) => `<div class="cat-label">${c}</div><div class="tile-grid big">${g[c].map(([k, v]) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`).join('')}</div>`).join(''); })() });
     s.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; s.close(); const p = { id: uid('prop'), type: b.dataset.v, x: 0.3 + Math.random() * 0.4, y: GROUND, s: 1, flip: false, front: false }; data.props.push(p); sel = p.id; dirty = true; renderPanel(); renderSel(); };
   };
   const nameEl = $('[data-name]'); nameEl.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } }; nameEl.oninput = () => { name = nameEl.textContent.trim(); dirty = true; };
