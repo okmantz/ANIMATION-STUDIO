@@ -29,6 +29,7 @@ export default async function (view, [id]) {
   let raf; const t0 = performance.now();
   const loop = (now) => {
     const t = (now - t0) / 1000; locThumb(cv, data.bg, data.props, t);
+    if (data.bg.image) { const k = cv.width / W; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.setLineDash([12, 10]); ctx.beginPath(); ctx.moveTo(0, GROUND * H * k); ctx.lineTo(cv.width, GROUND * H * k); ctx.stroke(); ctx.setLineDash([]); }
     const p = sel && data.props.find((x) => x.id === sel);
     if (p) { ctx.setTransform(1, 0, 0, 1, 0, 0); const k = cv.width / W; ctx.strokeStyle = '#ff7a59'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); const r = 130 * (p.s || 1) * k; ctx.strokeRect(p.x * W * k - r, (p.y ?? GROUND) * H * k - r * 2, r * 2, r * 2); ctx.setLineDash([]); }
     raf = requestAnimationFrame(loop);
@@ -63,18 +64,20 @@ export default async function (view, [id]) {
         ${slider('px', 'Horizontal', p.x, -0.2, 1.2, 0.01)}${slider('py', 'Vertical', p.y ?? GROUND, 0.3, 1.05, 0.01)}${slider('ps', 'Size', p.s || 1, 0.2, 3, 0.05)}
         <label class="toggle"><input type="checkbox" data-f="front" ${p.front ? 'checked' : ''}/><span></span>In front of characters</label><hr/>` : ''}
       <div class="field"><span>Base set</span><div class="loc-mini">${LOCATIONS.map((l) => `<button class="${b.preset === l.id && !b.image ? 'on' : ''}" data-preset="${l.id}" title="${l.name}">${l.emoji}<small>${l.name}</small></button>`).join('')}</div></div>
-      <div class="field"><span>Custom background image</span><div class="row gap"><label class="btn soft sm">${icon('image', 15)}${b.image ? 'Replace image' : 'Upload image'}<input type="file" accept="image/*" hidden data-img/></label>${b.image ? `<button class="btn ghost sm" data-noimg>${icon('x', 15)}Remove</button>` : ''}</div></div>
+      <div class="field"><span>Custom background image</span><div class="row gap"><label class="btn soft sm">${icon('image', 15)}${b.image ? 'Replace image' : 'Upload image'}<input type="file" accept="image/*" hidden data-img/></label>${b.image ? `<button class="btn ghost sm" data-noimg>${icon('x', 15)}Remove</button>` : ''}</div><small class="muted">Best: 16:9, 2560×1440 or larger, no people in it. Characters stand on the dashed floor line (84% down).</small></div>
       <div class="field"><span>Time of day</span>${seg('time', [['', 'Auto'], ...TIMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], b.time || '')}</div>
-      <div class="field"><span>Weather</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(b.weather || 'none') === w ? 'on' : ''}" data-weather="${w}">${w}</button>`).join('')}</div></div>`;
+      <div class="field"><span>Weather</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(b.weather || 'none') === w ? 'on' : ''}" data-weather="${w}">${w}</button>`).join('')}</div></div>
+      <label class="field"><span>Story keywords</span><input class="input" data-f="keywords" value="${esc((data.keywords || []).join(', '))}" placeholder="e.g. subway, platform, station, tracks"/><small class="muted">When a story mentions these words, this location is used for the scene automatically.</small></label>`;
     const pp = $('[data-panel]');
     pp.querySelectorAll('[data-preset]').forEach((x) => (x.onclick = () => { b.preset = x.dataset.preset; delete b.image; dirty = true; renderPanel(); }));
     pp.querySelectorAll('[data-weather]').forEach((x) => (x.onclick = () => { b.weather = x.dataset.weather; dirty = true; renderPanel(); }));
     const ni = pp.querySelector('[data-noimg]'); if (ni) ni.onclick = () => { delete b.image; dirty = true; renderPanel(); };
-    pp.querySelector('[data-img]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; b.image = await fileToDataURL(f, 1920); dirty = true; renderPanel(); };
+    pp.querySelector('[data-img]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; b.image = await fileToDataURL(f, 2560); dirty = true; renderPanel(); };
   }
   bindControls($('[data-panel]'), (k, v) => {
     const p = sel && data.props.find((x) => x.id === sel); dirty = true;
     if (k === 'time') data.bg.time = v || null;
+    if (k === 'keywords') { data.keywords = String(v).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean); return; }
     if (!p) return;
     if (k === 'px') p.x = v; if (k === 'py') p.y = v; if (k === 'ps') p.s = v; if (k === 'front') p.front = v;
   });

@@ -61,17 +61,26 @@ export function rr(ctx, x, y, w, h, r) {
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-export function fileToDataURL(file, maxSize = 1600) {
+export function fileToDataURL(file, maxSize = 1600, forceType = null) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
     fr.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const sc = Math.min(1, maxSize / Math.max(img.width, img.height));
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (forceType === 'image/png') { // trim transparent padding so the feet sit exactly on the ground line
+          const t = document.createElement('canvas'); const k = Math.min(1, 512 / Math.max(sw, sh)); t.width = Math.max(1, Math.round(sw * k)); t.height = Math.max(1, Math.round(sh * k));
+          const tc = t.getContext('2d'); tc.drawImage(img, 0, 0, t.width, t.height); const d = tc.getImageData(0, 0, t.width, t.height).data;
+          let x0 = t.width, y0 = t.height, x1 = -1, y1 = -1;
+          for (let y = 0; y < t.height; y++) for (let x = 0; x < t.width; x++) if (d[(y * t.width + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          if (x1 > x0 && y1 > y0 && (x1 - x0 < t.width - 2 || y1 - y0 < t.height - 2)) { sx = Math.max(0, Math.floor(x0 / k) - 2); sy = Math.max(0, Math.floor(y0 / k) - 2); sw = Math.min(img.width - sx, Math.ceil((x1 - x0 + 1) / k) + 4); sh = Math.min(img.height - sy, Math.ceil((y1 - y0 + 1) / k) + 4); }
+        }
+        const sc = Math.min(1, maxSize / Math.max(sw, sh));
         const c = document.createElement('canvas');
-        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        res(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.88));
+        c.width = Math.round(sw * sc); c.height = Math.round(sh * sc);
+        c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        const type = forceType || (file.type === 'image/png' ? 'image/png' : 'image/jpeg');
+        res(c.toDataURL(type === 'image/png' && file.type !== 'image/png' && file.type !== 'image/webp' ? 'image/jpeg' : type, 0.88));
       };
       img.onerror = rej; img.src = fr.result;
     };

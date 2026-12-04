@@ -2,7 +2,7 @@ import { App, go } from '../app.js';
 import { Projects } from '../store.js';
 import { icon, toast, sheet, confirmBox, modal, busy } from './kit.js';
 import { esc, fmtTime, clone, uid, debounce } from '../util.js';
-import { Player } from '../player.js';
+import { Player, audio } from '../player.js';
 import { totalDuration, worldSize, sceneStart, sceneDuration, STYLES } from '../engine.js';
 import { LOCATIONS, LOC_BY_ID } from '../world.js';
 import { getMotion } from '../motions.js';
@@ -41,7 +41,7 @@ export default async function (view, [id]) {
 
   const cv = view.querySelector('canvas'); const stage = view.querySelector('.bp-stage');
   const player = new Player(cv, {
-    sound: true, voices: !!project.voices,
+    sound: true, voices: project.voices !== false,
     onFrame: (t, info) => { view.querySelector('[data-tm]').textContent = fmtTime(t); view.querySelector('[data-scrub]').value = t; if (info) view.querySelectorAll('.scene-card').forEach((c) => c.classList.toggle('playing', +c.dataset.i === info.index)); },
     onState: (p) => { view.querySelector('[data-pp]').innerHTML = icon(p ? 'pause' : 'play'); view.querySelector('[data-bigplay]').hidden = p; },
   });
@@ -54,7 +54,7 @@ export default async function (view, [id]) {
   const snd = view.querySelector('[data-snd]'); snd.onclick = () => { player.sound = !player.sound; snd.innerHTML = icon(player.sound ? 'volume' : 'mute'); if (player.playing) { player.pause(); player.play(); } };
   view.querySelector('[data-max]').onclick = () => { player.pause(); openPreview(project, player.t); };
   view.querySelector('[data-export]').onclick = () => { player.pause(); openExport(project, player.t); };
-  view.querySelector('[data-settings]').onclick = () => openSettings(project, (soft) => { save(); if (soft !== 'soft') { player.voices = !!project.voices; refresh(); } });
+  view.querySelector('[data-settings]').onclick = () => openSettings(project, (soft) => { save(); if (soft !== 'soft') { player.voices = project.voices !== false; if (project.mix) audio.setVolumes(project.mix.music, project.mix.sfx, project.mix.amb); refresh(); } });
   const title = view.querySelector('[data-title]');
   title.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } };
   title.onblur = () => { project.title = title.textContent.trim() || 'Untitled'; save(); };
@@ -109,10 +109,10 @@ export default async function (view, [id]) {
   async function regen() {
     const m = modal({ title: 'Regenerate from story', wide: true, body: `<p class="muted small">Edit the story and rebuild every scene. Your cast looks are kept. Manual edits to scenes will be replaced.</p><textarea class="input story-input tall" data-txt>${esc(project.story || '')}</textarea>`,
       actions: [{ label: 'Cancel' }, { label: 'Regenerate', kind: 'primary', icon: 'refresh', onClick: (root) => {
-        const txt = root.querySelector('[data-txt]').value; const parsed = parseStory(txt, { characters: App.allCharacters(), byline: App.user.guest ? '' : 'by ' + App.user.name });
+        const txt = root.querySelector('[data-txt]').value; const parsed = parseStory(txt, { characters: App.allCharacters(), locations: App.locs || [], genre: project.genreLocked && project.genre !== 'auto' ? project.genre : undefined, byline: App.user.guest ? '' : 'by ' + App.user.name });
         // keep looks for matching names
         parsed.cast.forEach((c) => { const old = project.cast.find((o) => o.name === c.name); if (old) { c.data = clone(old.data); c.charId = old.charId; } });
-        project.story = txt; project.cast = parsed.cast; project.scenes = parsed.scenes; if (!project.title || project.title === 'Untitled') project.title = parsed.title;
+        project.story = txt; project.cast = parsed.cast; project.scenes = parsed.scenes; project.storyMeta = parsed.story; project.genre = parsed.story?.genre; if (!project.title || project.title === 'Untitled') project.title = parsed.title;
         save(); refresh(); player.setProject(project, App.motions); toast('Rebuilt ' + parsed.scenes.length + ' scenes', 'ok');
       } }] });
   }
@@ -121,7 +121,7 @@ export default async function (view, [id]) {
 }
 
 export function fromText(project, txt) {
-  const parsed = parseStory(txt, { characters: App.allCharacters(), titleCard: false });
+  const parsed = parseStory(txt, { characters: App.allCharacters(), titleCard: false, locations: App.locs || [], genre: project.genre });
   const map = {};
   for (const c of parsed.cast) {
     const ex = project.cast.find((o) => o.name.toLowerCase() === c.name.toLowerCase()) || project.cast.find((o) => o.charId === c.charId);

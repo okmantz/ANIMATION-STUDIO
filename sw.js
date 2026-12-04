@@ -1,5 +1,5 @@
 // Offline support: cache the app shell, network-first for HTML so updates arrive quickly.
-const VERSION = 'storyframe-v2-pro';
+const VERSION = 'storyframe-v3-cinema';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,10 @@ const ASSETS = [
   "./icons/icon.svg",
   "./js/app.js",
   "./js/audio.js",
+  "./js/avatar.js",
+  "./js/captions.js",
+  "./js/director.js",
+  "./js/sets.js",
   "./js/characters.js",
   "./js/engine.js",
   "./js/gif.js",
@@ -32,6 +36,7 @@ const ASSETS = [
   "./js/ui/kit.js",
   "./js/ui/library.js",
   "./js/ui/location-edit.js",
+  "./js/ui/media-ui.js",
   "./js/ui/locations.js",
   "./js/ui/motion-edit.js",
   "./js/ui/motions.js",

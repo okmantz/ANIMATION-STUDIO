@@ -5,6 +5,7 @@ import { CHARACTERS, SKINS, HAIR_COLORS, CLOTH_COLORS, newCharacterTemplate } fr
 import { HAIR, HATS, ITEMS, EXPRESSIONS, EXPR_EMOJI, DEFAULT_RIG, REST, TOPS, BOTTOMS, SHOES, BACKS, ACCESSORIES } from '../rig.js';
 import { MOTIONS } from '../motions.js';
 import { Voice } from '../audio.js';
+import { VOICE_PRESETS, VOICE_BY_ID } from '../director.js';
 import { icon, toast, seg, swatches, slider, bindControls, promptBox } from './kit.js';
 import { esc, clone, fileToDataURL, debounce } from '../util.js';
 import { drawCharStage, saveWithThumb } from './common.js';
@@ -49,7 +50,7 @@ export default async function (view, [id], q) {
         <div class="row center gap"><button class="btn ghost sm" data-flip>${icon('flip', 15)}Flip</button><button class="btn ghost sm" data-random>${icon('sparkles', 15)}Surprise me</button><button class="btn ghost sm" data-say>${icon('mic', 15)}Hear voice</button></div>
       </div>
       <div class="studio-panel card">
-        <div class="tabs scroll" data-tabs>${[['body', 'Body'], ['face', 'Face'], ['hair', 'Hair & hat'], ['outfit', 'Outfit'], ['extras', 'Extras'], ['rig', 'Rig'], ['voice', 'Voice']].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="tabs scroll" data-tabs>${[['body', 'Body'], ['face', 'Face'], ['hair', 'Hair & hat'], ['outfit', 'Outfit'], ['extras', 'Extras'], ['rig', 'Rig'], ['avatar', 'Custom art'], ['voice', 'Voice']].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="panel-body" data-panel></div>
       </div>
     </div></div>`;
@@ -125,9 +126,21 @@ export default async function (view, [id], q) {
       <button class="btn ghost sm" data-a="rigreset">${icon('refresh', 14)}Reset proportions</button>
       <div class="field"><span>Pose tester</span><label class="toggle"><input type="checkbox" data-f="__rig" ${showRig ? 'checked' : ''}/><span></span>Show skeleton & drag joints on the preview</label>
       ${showRig ? `<div class="row gap wrap"><button class="btn ghost sm" data-a="poserest">${icon('refresh', 14)}Reset pose</button><a class="btn soft sm" href="#/motions/new">${icon('move', 14)}Make a custom motion</a></div>` : ''}</div>`,
+    avatar: () => {
+      const sp = ch.sprite || {};
+      const slots = [['idle', 'Main pose (required)'], ['talk', 'Talking'], ['walk', 'Walking'], ['run', 'Running'], ['sit', 'Sitting'], ['kneel', 'Kneeling'], ['fall', 'Falling'], ['point', 'Pointing'], ['attack', 'Attacking'], ['scared', 'Scared'], ['sad', 'Sad'], ['angry', 'Angry'], ['happy', 'Happy']];
+      return `<p class="muted small">Upload your own full-body character art (PNG with a transparent background, feet at the bottom, facing right). It replaces the drawn character in every scene and is animated with breathing, bobbing and lean. Add extra poses and they're used automatically when the character walks, talks or reacts.</p>
+      <div class="sprite-grid">${slots.map(([k, l]) => `<label class="sprite-slot ${sp[k] ? 'has' : ''}">${sp[k] ? `<img src="${sp[k]}" alt=""/>` : icon('upload', 20)}<span>${l}</span><input type="file" accept="image/png,image/webp,image/*" hidden data-sprite="${k}"/>${sp[k] ? `<button class="icon-btn sm" data-a="rmsprite" data-v="${k}" aria-label="Remove">${icon('x', 12)}</button>` : ''}</label>`).join('')}</div>
+      ${sp.idle ? `${slider('sprite.scale', 'Size in scene', sp.scale || 1, 0.5, 1.8, 0.01)}${slider('sprite.offsetX', 'Horizontal nudge', sp.offsetX || 0, -0.3, 0.3, 0.01)}
+      <label class="toggle"><input type="checkbox" data-f="sprite.facesLeft" ${sp.facesLeft ? 'checked' : ''}/><span></span>My art faces left</label>
+      <button class="btn ghost sm danger" data-a="clearsprites">${icon('trash', 14)}Remove custom art</button>` : ''}
+      <div class="field"><span>Shadow being</span><label class="toggle"><input type="checkbox" data-f="silhouette" ${ch.silhouette ? 'checked' : ''}/><span></span>Render as a living shadow (black, smoky edges, glowing eyes)</label></div>`;
+    },
     voice: () => {
       const voices = 'speechSynthesis' in window ? speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)) : [];
-      return `<p class="muted small">Used when dialogue is read aloud during preview.</p>
+      const pr = ch.voice.preset || 'auto';
+      return `<p class="muted small">This voice reads the character's dialogue in the preview.</p>
+      <label class="field"><span>Voice type</span><select class="input" data-f="voice.preset">${VOICE_PRESETS.map((v) => `<option value="${v.id}" ${pr === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       ${slider('voice.pitch', 'Pitch', ch.voice.pitch, 0.1, 2, 0.05)}${slider('voice.rate', 'Speed', ch.voice.rate, 0.5, 1.6, 0.05)}
       <label class="field"><span>Browser voice</span><select class="input" data-f="voice.name"><option value="">Automatic</option>${voices.map((v) => `<option ${ch.voice.name === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <button class="btn soft" data-a="test">${icon('mic', 16)}Test voice</button>`;
@@ -138,7 +151,7 @@ export default async function (view, [id], q) {
   $('[data-motions]').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; motion = b.dataset.m; view.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); };
   $('[data-exprs]').onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; expr = b.dataset.e; view.querySelectorAll('[data-e]').forEach((x) => x.classList.toggle('on', x === b)); };
   $('[data-flip]').onclick = () => (facing *= -1);
-  $('[data-say]').onclick = () => Voice.speak(`Hi! I'm ${ch.name}.`, ch.voice);
+  $('[data-say]').onclick = () => Voice.speak(`Hi! I'm ${ch.name}.`, { ...ch.voice, voiceName: ch.voice.name, key: 'test:' + ch.name, gender: (VOICE_BY_ID[ch.voice.preset] || {}).gender });
   $('[data-random]').onclick = () => {
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     if (ch.species === 'human' || !ch.species) { ch.skin = pick(SKINS.slice(0, 8)); ch.hair.style = pick(HAIR); ch.hair.color = pick(HAIR_COLORS); }
@@ -152,6 +165,8 @@ export default async function (view, [id], q) {
   bindControls(panel, (key, v) => {
     if (key === '__rig') { showRig = v; renderPanel(); return; }
     if (key === 'keywords') { ch.keywords = v.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean); changed(); return; }
+    if (key === 'voice.preset') { const P = VOICE_BY_ID[v] || {}; ch.voice = { ...ch.voice, preset: v }; if (P.pitch != null) { ch.voice.pitch = P.pitch; ch.voice.rate = P.rate; } changed(); renderPanel(); return; }
+    if (key.startsWith('sprite.')) { ch.sprite = ch.sprite || {}; ch.sprite[key.slice(7)] = v; changed(); return; }
     if (key === 'cape.on' || key === 'wings') { if (key === 'wings') ch.wings = v; else ch.cape.on = v; changed(); renderPanel(); return; }
     const parts = key.split('.');
     if (parts.length === 2) { ch[parts[0]] = ch[parts[0]] || {}; ch[parts[0]][parts[1]] = v; } else ch[key] = v;
@@ -172,15 +187,22 @@ export default async function (view, [id], q) {
       case 'beard': ch.beard = v === 'none' ? null : v; break;
       case 'acc': { ch.acc = ch.acc || []; const i = ch.acc.indexOf(v); if (i >= 0) ch.acc.splice(i, 1); else ch.acc.push(v); b.classList.toggle('on', i < 0); changed(); return; }
       case 'nophoto': delete ch.headImage; renderPanel(); break;
+      case 'rmsprite': e.preventDefault(); if (ch.sprite) delete ch.sprite[v]; if (ch.sprite && !ch.sprite.idle) delete ch.sprite; renderPanel(); break;
+      case 'clearsprites': delete ch.sprite; renderPanel(); break;
       case 'rigreset': ch.rig = { ...DEFAULT_RIG }; renderPanel(); break;
       case 'poserest': Object.assign(testPose, REST); break;
-      case 'test': Voice.speak(`Hello, my name is ${ch.name}. Nice to meet you!`, ch.voice); return;
+      case 'test': Voice.reset(); Voice.speak(`Hello, my name is ${ch.name}. Nice to meet you!`, { ...ch.voice, voiceName: ch.voice.name, key: 'test:' + ch.name, gender: (VOICE_BY_ID[ch.voice.preset] || {}).gender }); return;
       default: return;
     }
     if (b.closest('.chips,.tile-grid')) b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     changed();
   });
   panel.addEventListener('change', async (e) => {
+    if (e.target.matches('[data-sprite]')) {
+      const f = e.target.files[0]; if (!f) return; const k = e.target.dataset.sprite;
+      ch.sprite = ch.sprite || {}; ch.sprite[k] = await fileToDataURL(f, 1400, 'image/png');
+      changed(); renderPanel(); toast(k === 'idle' ? 'Custom art added — it now plays in every scene' : 'Pose added', 'ok'); return;
+    }
     if (!e.target.matches('[data-photo]')) return; const f = e.target.files[0]; if (!f) return;
     ch.headImage = await fileToDataURL(f, 320); changed(); renderPanel(); toast('Photo face added', 'ok');
   });

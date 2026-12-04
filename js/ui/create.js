@@ -5,11 +5,13 @@ import { parseStory, highlights } from '../parser.js';
 import { TEMPLATES } from '../templates.js';
 import { STYLES, renderFrame, sceneStart, worldSize } from '../engine.js';
 import { buildProject, saveWithThumb, charThumb } from './common.js';
+import { mediaPanel } from './media-ui.js';
+import { GENRES } from '../director.js';
 
 const KIND_LABEL = { char: 'Characters', loc: 'Places', action: 'Actions', emotion: 'Feelings', fx: 'Effects', dialogue: 'Dialogue' };
 
 export default async function (view, params, q) {
-  const st = { step: 1, story: sessionStorage.getItem('as.draft') || '', style: q.style || App.user.prefs?.style || 'cartoon', aspect: App.user.prefs?.aspect || '16:9', music: true, captions: true, titleCard: true, cast: [] };
+  const st = { step: 1, story: sessionStorage.getItem('as.draft') || '', style: q.style || App.user.prefs?.style || 'cartoon', aspect: App.user.prefs?.aspect || '16:9', music: true, captions: true, titleCard: true, cast: [], genre: 'auto', musicTheme: 'auto', captionStyle: 'auto', bubbleStyle: 'auto', voices: true, narrate: true, dialogueVoices: true, narratorVoice: '', styleTouched: !!q.style };
   if (q.t) { const t = TEMPLATES.find((x) => x.id === q.t); if (t) { st.story = t.text; st.style = t.style; } }
   let parsed = null;
 
@@ -36,6 +38,7 @@ export default async function (view, params, q) {
     </div>
     <div data-step="2" class="step" hidden>
       <div class="card pad">
+        <div class="genre-banner" data-genre-banner hidden></div>
         <h3>Visual style</h3><p class="muted small">Every style can be changed later.</p>
         <div class="style-grid" data-styles></div>
       </div>
@@ -43,11 +46,10 @@ export default async function (view, params, q) {
         <h3>Format</h3>
         ${seg('aspect', [['16:9', '▭ Landscape 16:9'], ['9:16', '▯ Vertical 9:16'], ['1:1', '◻ Square 1:1'], ['4:5', '▯ Portrait 4:5']], st.aspect)}
         <div class="toggles">
-          <label class="toggle"><input type="checkbox" data-opt="music" checked/><span></span>Background music</label>
-          <label class="toggle"><input type="checkbox" data-opt="captions" checked/><span></span>Narration captions</label>
           <label class="toggle"><input type="checkbox" data-opt="titleCard" checked/><span></span>Title & “The End” cards</label>
         </div>
       </div>
+      <div class="card pad"><h3>Sound, voice & captions</h3><div data-media></div></div>
     </div>
     <div data-step="3" class="step" hidden>
       <div class="card pad">
@@ -67,14 +69,16 @@ export default async function (view, params, q) {
   const update = debounce(() => {
     st.story = ta.value; sessionStorage.setItem('as.draft', st.story);
     if (st.story.trim().length < 8) { parsed = null; view.querySelector('[data-hl]').innerHTML = '<p class="muted">Start typing and you\'ll see characters, places and actions light up here.</p>'; view.querySelector('[data-stats]').innerHTML = ''; return; }
-    parsed = parseStory(st.story, { characters: App.allCharacters() });
+    parsed = parseStory(st.story, { characters: App.allCharacters(), locations: App.locs || [], genre: st.genre !== 'auto' ? st.genre : undefined });
     const { text, spans } = highlights(st.story, parsed);
     let html = '', i = 0;
     for (const s of spans) { html += esc(text.slice(i, s.s)) + `<mark class="hl-${s.kind}">${esc(text.slice(s.s, s.e))}</mark>`; i = s.e; }
     html += esc(text.slice(i));
     view.querySelector('[data-hl]').innerHTML = html.replace(/\n/g, '<br/>');
     const r = parsed.report;
-    view.querySelector('[data-stats]').innerHTML = `<div><b>${r.characters.length}</b><span>characters</span></div><div><b>${r.scenes}</b><span>scenes</span></div><div><b>${r.beats}</b><span>actions</span></div><div><b>${r.dialogue}</b><span>lines</span></div>`;
+    const gname = (GENRES.find((g) => g.id === r.genre) || {}).name || r.genre;
+    view.querySelector('[data-stats]').innerHTML = `<div><b>${r.characters.length}</b><span>characters</span></div><div><b>${r.scenes}</b><span>scenes</span></div><div><b>${r.beats}</b><span>actions</span></div><div><b>${r.dialogue}</b><span>lines</span></div><div class="stat-genre"><b>${esc(gname || '—')}</b><span>${esc((r.locations || []).filter((x) => !String(x).startsWith('u:')).slice(0, 3).join(' · '))}</span></div>`;
+    if (!st.styleTouched && parsed.story && parsed.story.look) st.style = parsed.story.look;
   }, 250);
   ta.oninput = update; update();
   view.querySelector('[data-help]').onclick = showHelp;
@@ -82,10 +86,19 @@ export default async function (view, params, q) {
   view.querySelector('[data-seg="aspect"]').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; st.aspect = b.dataset.v; view.querySelectorAll('[data-seg="aspect"] button').forEach((x) => x.classList.toggle('on', x === b)); renderStyles(); };
   view.querySelectorAll('[data-opt]').forEach((c) => (c.onchange = () => (st[c.dataset.opt] = c.checked)));
 
-  function preview() { const { project } = buildProject(st.story, { style: st.style, aspect: st.aspect, titleCard: false }); return project; }
+  function preview() { const { project } = buildProject(st.story, { style: st.style, aspect: st.aspect, titleCard: false, genre: st.genre }); return project; }
+  let media = null;
+  function renderMedia() {
+    const box = view.querySelector('[data-media]'); box.innerHTML = '';
+    const det = parsed && parsed.story ? (GENRES.find((g) => g.id === parsed.story.genre) || {}).name : '';
+    media = mediaPanel(st, () => { if (st.genre && st.genre !== (box._g || 'auto')) { box._g = st.genre; parsed = parseStory(st.story, { characters: App.allCharacters(), locations: App.locs || [], genre: st.genre !== 'auto' ? st.genre : undefined }); if (!st.styleTouched && parsed.story?.look) st.style = parsed.story.look; renderStyles(); } }, { detected: det, genreLocked: st.genre !== 'auto', autoTheme: parsed?.scenes?.find((s) => s.music && s.music !== 'none')?.music, autoNarrator: parsed?.story?.narratorVoice });
+    box.appendChild(media);
+  }
   function renderStyles() {
     const box = view.querySelector('[data-styles]'); box.innerHTML = '';
     const proj = preview();
+    const gb = view.querySelector('[data-genre-banner]'); const ps = proj.storyMeta || {};
+    if (ps.genre) { const gname = (GENRES.find((g) => g.id === ps.genre) || {}).name || ps.genre; gb.hidden = false; gb.innerHTML = `${icon('sparkles', 16)}<span>Reads as <b>${esc(gname)}</b>${ps.firstPerson ? ' · first-person' : ''}. Scored, lit and captioned to match.</span>`; }
     const idx = Math.min(proj.scenes.length - 1, 0);
     STYLES.forEach((s) => {
       const b = document.createElement('button'); b.className = 'style-card' + (s.id === st.style ? ' on' : '');
@@ -93,7 +106,8 @@ export default async function (view, params, q) {
       const cv = b.querySelector('canvas'); const { W, H } = worldSize('16:9');
       const p = { ...proj, style: s.id, aspect: '16:9' };
       try { renderFrame(cv, p, sceneStart(p, idx) + Math.min(2.6, p.scenes[idx].dur * 0.5), { customMotions: App.motions, transitions: false, noIntroFade: true }); } catch (e) { console.warn(e); }
-      b.onclick = () => { st.style = s.id; box.querySelectorAll('.style-card').forEach((x) => x.classList.toggle('on', x === b)); };
+      b.onclick = () => { st.style = s.id; st.styleTouched = true; box.querySelectorAll('.style-card').forEach((x) => x.classList.toggle('on', x === b)); media && media.redraw(); };
+      if (parsed && parsed.story && parsed.story.look === s.id) b.insertAdjacentHTML('beforeend', '<em class="rec">Recommended</em>');
       box.appendChild(b);
     });
   }
@@ -126,16 +140,16 @@ export default async function (view, params, q) {
   view.querySelector('[data-prev]').onclick = () => show(Math.max(1, st.step - 1));
   view.querySelector('[data-next]').onclick = async (e) => {
     if (!ready()) return;
-    if (st.step === 1) { renderStyles(); show(2); }
-    else if (st.step === 2) { parsed = parseStory(st.story, { characters: App.allCharacters() }); st.cast = parsed.cast.map((c) => ({ charId: c.charId, name: c.name, role: c.role })); renderCast(); show(3); }
+    if (st.step === 1) { renderStyles(); renderMedia(); show(2); }
+    else if (st.step === 2) { parsed = parseStory(st.story, { characters: App.allCharacters(), locations: App.locs || [], genre: st.genre !== 'auto' ? st.genre : undefined }); st.cast = parsed.cast.map((c) => ({ charId: c.charId, name: c.name, role: c.role })); renderCast(); show(3); }
     else await finish(e.currentTarget);
   };
   view.querySelector('[data-skip]').onclick = (e) => { if (ready()) finish(e.currentTarget); };
 
   async function finish(btn) {
     busy(btn, true, 'Animating…'); await new Promise((r) => setTimeout(r, 30));
-    const { project } = buildProject(st.story, { style: st.style, aspect: st.aspect, music: st.music, captions: st.captions, titleCard: st.titleCard, byline: App.user.guest ? '' : 'by ' + App.user.name });
-    if (!project.music) project.scenes.forEach((s) => (s.music = 'none'));
+    const { project } = buildProject(st.story, { style: st.style, aspect: st.aspect, music: st.music, captions: st.captions, titleCard: st.titleCard, byline: App.user.guest ? '' : 'by ' + App.user.name, genre: st.genre, musicTheme: st.musicTheme, captionStyle: st.captionStyle, bubbleStyle: st.bubbleStyle, voices: st.voices, narrate: st.narrate, narratorVoice: st.narratorVoice || undefined });
+    Object.assign(project, { ambience: st.ambience !== false, sceneSfx: st.sceneSfx !== false, dialogueVoices: st.dialogueVoices !== false, voiceSpeed: st.voiceSpeed || 1, mix: st.mix });
     if (st.cast.length) {
       st.cast.forEach((c, i) => {
         const ch = App.findCharacter(c.charId); if (!ch) return;

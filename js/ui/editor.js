@@ -8,7 +8,7 @@ import { worldSize, sceneDuration, autoDuration, hitTest, SHOTS, TRANSITIONS, FI
 import { MOTIONS, getMotion } from '../motions.js';
 import { LOC_BY_ID, TIMES, WEATHER, EFFECTS, PROPS, GROUND, PROP_CATS, FX_CATS } from '../world.js';
 import { EXPRESSIONS, EXPR_EMOJI } from '../rig.js';
-import { MOODS } from '../audio.js';
+import { THEMES, AMBIENCES } from '../audio.js';
 import { sceneThumb, saveWithThumb, blankScene, charThumb } from './common.js';
 import { openExport, openSettings, openPreview } from './project-ui.js';
 import { pickLocation, fromText } from './board.js';
@@ -76,7 +76,7 @@ export default async function (view, [id], q) {
   const cv = $('canvas'); const stageEl = $('[data-stage]');
   const { W, H } = worldSize(project.aspect);
   const player = new Player(cv, {
-    sound: false, voices: !!project.voices,
+    sound: false, voices: project.voices !== false,
     onFrame: (t) => { $('[data-tm]').textContent = fmtTime(t); positionPlayhead(); },
     onState: (p) => { $('[data-pp]').innerHTML = icon(p ? 'pause' : 'play', 22); },
   });
@@ -294,11 +294,14 @@ export default async function (view, [id], q) {
     <div class="field"><span>Location</span><button class="loc-pick" data-a="loc"><span>${s.bg?.image ? '🖼️ Custom image' : (loc?.emoji || '📍') + ' ' + (loc?.name || 'Choose')}</span>${icon('right', 16)}</button></div>
     <div class="field"><span>Time of day</span>${seg('time', [['', 'Auto'], ...TIMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], s.bg?.time || '')}</div>
     <div class="field"><span>Weather & atmosphere</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(s.bg?.weather || 'none') === w ? 'on' : ''}" data-a="weather" data-v="${w}">${w}</button>`).join('')}</div></div>
-    <div class="grid2"><label class="field"><span>Music</span><select class="input" data-f="s.music">${MOODS.map((m) => `<option value="${m.id}" ${s.music === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
+    <div class="grid2"><label class="field"><span>Music</span><select class="input" data-f="s.music">${THEMES.filter((m) => m.id !== 'auto').map((m) => `<option value="${m.id}" ${s.music === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
     <label class="field"><span>Transition in</span><select class="input" data-f="s.transition"><option value="auto" ${!s.transition || s.transition === 'auto' ? 'selected' : ''}>Auto (matches story &amp; style)</option>${['snappy', 'smooth', 'stylish'].map((g) => `<optgroup label="${g[0].toUpperCase() + g.slice(1)}">${TRANSITIONS.filter((t) => t.feel === g).map((t) => `<option value="${t.id}" ${s.transition === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+    <div class="grid2"><label class="field"><span>Ambience</span><select class="input" data-f="s.ambience">${AMBIENCES.filter((a) => a.id !== 'auto').map((a) => `<option value="${a.id}" ${(s.ambience || 'none') === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
+    <label class="field"><span>Lighting</span><select class="input" data-f="s.lightMode">${[['normal', 'Normal'], ['dark', 'Dark & moody'], ['flicker', 'Flickering'], ['blackout', 'Blackout']].map(([v, l]) => `<option value="${v}" ${((s.lights && s.lights[0] && s.lights[0].mode) || 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    ${slider('intensity', 'Tension (score intensity)', s.intensity ?? 0.5, 0, 1, 0.05)}
     ${slider('tdur', 'Transition length (s)', s.transDur ?? sceneTransition(project, s).dur, 0, 2.5, 0.05)}
     <label class="field"><span>Colour filter</span><select class="input" data-f="s.filter">${FILTERS.map((t) => `<option value="${t.id}" ${(s.filter || 'none') === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>
-    <label class="field"><span>Narration caption</span><textarea class="input" rows="3" data-f="s.caption" placeholder="Shown at the bottom of the screen">${esc(s.caption || '')}</textarea></label>
+    ${s.narration && s.narration.length ? `<label class="field"><span>Narration (one line per caption, read aloud in order)</span><textarea class="input" rows="${Math.min(8, s.narration.length + 1)}" data-f="s.narration">${esc(s.narration.map((n) => n.text).join('\n'))}</textarea></label>` : `<label class="field"><span>Narration caption</span><textarea class="input" rows="3" data-f="s.caption" placeholder="Shown at the bottom of the screen">${esc(s.caption || '')}</textarea></label>`}
     <label class="field"><span>Title card text</span><input class="input" data-f="s.titleCard" value="${esc(s.titleCard?.text || '')}" placeholder="Big centred text (optional)"/></label>
     <div class="field"><span>Duration</span><label class="toggle"><input type="checkbox" data-f="s.autoDur" ${s.autoDur !== false ? 'checked' : ''}/><span></span>Fit to actions automatically</label>${s.autoDur === false ? slider('sdur', 'Length (s)', sceneDuration(s), 1, 60, 0.5) : ''}</div>
     <div class="field"><span>In this scene</span><div class="mini-list">${s.actors.map((a) => { const cm = castMember(project, a.castId); return `<button data-a="selactor" data-v="${a.id}"><span class="mt" data-thumb="${a.castId}"></span>${esc(cm?.name || '?')}</button>`; }).join('')}${(s.props || []).map((p) => `<button data-a="selprop" data-v="${p.id}"><span class="mt">${PROPS[p.type]?.emoji || '▫️'}</span>${PROPS[p.type]?.name || p.type}</button>`).join('')}<button data-a="addactor" class="ghost">${icon('plus', 14)}Character</button><button data-a="addprop" class="ghost">${icon('plus', 14)}Prop</button></div></div>
@@ -369,6 +372,10 @@ export default async function (view, [id], q) {
       case 'tdur': s.transDur = v; commit('tdur', keep); return;
       case 's.filter': s.filter = v; break;
       case 's.caption': s.caption = v; commit('scap', keep); return;
+      case 's.narration': { const lines = String(v).split('\n'); s.narration = s.narration.map((n, i) => ({ ...n, text: lines[i] ?? '' })).filter((n) => n.text.trim()); s.caption = s.narration.map((n) => n.text).join(' '); commit('snarr', keep); return; }
+      case 's.ambience': s.ambience = v; break;
+      case 's.lightMode': s.lights = v === 'normal' ? null : [{ t: 0, mode: v }]; break;
+      case 'intensity': s.intensity = v; commit('sint', keep); return;
       case 's.titleCard': if (v.trim()) s.titleCard = { ...(s.titleCard || {}), text: v }; else delete s.titleCard; commit('stc', keep); return;
       case 's.autoDur': s.autoDur = v; if (!v) s.dur = sceneDuration(s); break;
       case 'sdur': s.dur = v; commit('sdur', { ...keep, keepDur: true }); return;

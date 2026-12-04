@@ -1,5 +1,6 @@
 // Procedural environments, props, visual effects and weather.
 import { seeded, mix, shade, rgba, rr, getImage, clamp } from './util.js';
+import { SET_LOCATIONS, drawSet } from './sets.js';
 import { styleFor, drawFlame, heart, star } from './rig.js';
 
 export const GROUND = 0.84; // ground line as fraction of height
@@ -28,7 +29,7 @@ export const LOCATIONS = [
   { id: 'snow', name: 'Snowy Land', emoji: '❄️', kw: ['snow', 'winter', 'arctic', 'frozen', 'ice', 'north pole', 'tundra'], far: 'mountains', farColor: '#b8c8e0', mid: 'pines', midColor: '#3f6b6b', ground: '#eef4fb', gtype: 'snow', weather: 'snow' },
   { id: 'park', name: 'Park', emoji: '🌳', kw: ['park', 'garden', 'playground', 'backyard', 'yard', 'picnic'], far: 'skyline', farColor: '#a9bbd4', mid: 'trees', midColor: '#3f8f4a', ground: '#6ab34f', gtype: 'grass' },
   { id: 'farm', name: 'Farm', emoji: '🚜', kw: ['farm', 'barn', 'ranch', 'orchard', 'stable'], far: 'hills', farColor: '#a7c98a', mid: 'barn', midColor: '#b33a2c', ground: '#8fb35a', gtype: 'grass' },
-  { id: 'cave', name: 'Cave', emoji: '🕳️', kw: ['cave', 'cavern', 'dungeon', 'tunnel', 'mine', 'lair', 'underground'], special: 'cave', ground: '#4a4250', gtype: 'rock' },
+  { id: 'cave', name: 'Cave', emoji: '🕳️', kw: ['cave', 'cavern', 'dungeon', 'mine shaft', 'lair', 'underground cave'], special: 'cave', ground: '#4a4250', gtype: 'rock' },
   { id: 'space', name: 'Outer Space', emoji: '🪐', kw: ['space', 'planet', 'moon', 'galaxy', 'spaceship', 'mars', 'stars', 'orbit', 'rocket'], special: 'space', ground: '#7d7a8c', gtype: 'moon' },
   { id: 'underwater', name: 'Underwater', emoji: '🐠', kw: ['underwater', 'reef', 'seabed', 'sea floor', 'coral', 'mermaid'], special: 'underwater', ground: '#d8c79a', gtype: 'sand' },
   { id: 'bedroom', name: 'Bedroom', emoji: '🛏️', kw: ['bedroom', 'bed', 'room', 'nursery'], indoor: true, wall: '#c9d8f0', floor: '#b5875a', furniture: 'bedroom' },
@@ -78,7 +79,7 @@ export const PAINTED = [
   PL('29', 'jungle_waterfall', 'Jungle Waterfall', ['waterfall', 'jungle waterfall', 'lagoon', 'paradise', 'tropical forest'], { emoji: '💦', ground: '#255f58', gtype: 'grass', tint: '#c8ffe8', amb: 'mist', group: 'Nature' }),
   PL('30', 'cloud_castle', 'Cloud Kingdom', ['cloud kingdom', 'heavenly', 'clouds', 'sky palace', 'angel', 'paradise above'], { emoji: '🏰', ground: '#aab4e6', gtype: 'cloud', tint: '#f4f6ff', amb: 'clouds', group: 'Fantasy' }),
 ];
-LOCATIONS.push(...PAINTED);
+LOCATIONS.push(...SET_LOCATIONS, ...PAINTED);
 export const LOC_BY_ID = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));
 export const TIMES = ['day', 'sunset', 'night', 'dawn'];
 export const WEATHER = ['none', 'rain', 'storm', 'snow', 'blizzard', 'fog', 'mist', 'wind', 'leaves', 'petals', 'fireflies', 'stars', 'aurora', 'embers', 'bubbles', 'sparkle', 'rays', 'dust', 'neonrain'];
@@ -105,6 +106,7 @@ export function drawBackground(ctx, scene, W, H, cam, t, style) {
     return;
   }
   if (L.painted) return drawPainted(ctx, L, W, H, cam, t, style, S);
+  if (L.special && drawSet(ctx, L, W, H, cam, t, time, S, scene)) return;
   if (L.special) return drawSpecial(ctx, L, W, H, cam, t, time, S);
   if (L.indoor) return drawInterior(ctx, L, W, H, cam, t, time, S);
 

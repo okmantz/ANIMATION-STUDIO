@@ -1,7 +1,8 @@
 // Real-time player: drives rendering, sound effects, music and voices; also handles exports.
 import { renderFrame, totalDuration, locate, sceneDuration, worldSize, sceneStart, castMember, preloadProject } from './engine.js';
 import { getMotion } from './motions.js';
-import { AudioEngine, Voice } from './audio.js';
+import { AudioEngine, Voice, resolveTheme } from './audio.js';
+import { presetForCast, VOICE_BY_ID } from './director.js';
 import { GifWriter } from './gif.js';
 
 export const audio = new AudioEngine();
@@ -26,11 +27,14 @@ export class Player {
     if (this.playing || !this.project) return;
     if (this.t >= this.duration() - 0.02) this.t = 0;
     this.playing = true; this.last = performance.now();
-    if (this.sound) { audio.ensure(); this.updateMusic(true); }
+    if (this.sound) { audio.ensure(); const mx = this.project.mix; if (mx) audio.setVolumes(mx.music ?? 0.55, mx.sfx ?? 0.85, mx.amb ?? 0.7); this.updateMusic(true); }
     const loop = (now) => {
       if (!this.playing) return;
       const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
-      const prev = this.t; this.t += dt;
+      const prev = this.t;
+      // hold the picture (briefly) while a voice is still finishing its line, so speech never gets cut off
+      const hold = this.voices && this.speechEnd != null && this.t >= this.speechEnd && Voice.speaking > 0 && (this.held = (this.held || 0) + dt) < 6;
+      if (!hold) { this.t += dt; if (!(Voice.speaking > 0)) { this.speechEnd = null; this.held = 0; } }
       const dur = this.duration();
       if (this.t >= dur) {
         if (this.o.loop) { this.t = 0; } else { this.t = dur; this.draw(); this.pause(); this.o.onEnd && this.o.onEnd(); return; }
@@ -42,15 +46,34 @@ export class Player {
     this.raf = requestAnimationFrame(loop);
     this.o.onState && this.o.onState(true);
   }
-  pause() { this.playing = false; cancelAnimationFrame(this.raf); audio.stopMusic(0.3); Voice.stop(); this.o.onState && this.o.onState(false); }
+  pause() { this.playing = false; cancelAnimationFrame(this.raf); audio.stopMusic(0.3); audio.stopAmbience(0.3); audio.setDuck(false); Voice.stop(); this.speechEnd = null; this.o.onState && this.o.onState(false); }
   toggle() { this.playing ? this.pause() : this.play(); }
-  seek(t) { this.t = Math.max(0, Math.min(this.duration(), t)); Voice.stop(); this.draw(); if (this.playing) this.updateMusic(); }
+  seek(t) { this.t = Math.max(0, Math.min(this.duration(), t)); Voice.stop(); this.speechEnd = null; this.draw(); if (this.playing) this.updateMusic(); }
   updateMusic(force) {
     if (!this.sound || !this.project) return;
     const idx = this.loopScene != null ? this.loopScene : locate(this.project, this.t).index;
     const sc = this.project.scenes[idx];
-    const mood = this.project.music === false ? 'none' : sc.music || 'none';
-    if (force || audio.mood !== mood) audio.playMood(mood);
+    const mood = resolveTheme(sc, this.project);
+    audio.setIntensity(sc.intensity ?? 0.5);
+    if (force || audio.mood !== mood) audio.playMood(mood, sc.intensity);
+    const amb = this.project.ambience === false ? 'none' : sc.ambienceOverride && sc.ambienceOverride !== 'auto' ? sc.ambienceOverride : sc.ambience || 'none';
+    audio.playAmbience(amb);
+  }
+  voiceFor(cm) {
+    const d = (cm && cm.data) || {}; const v = d.voice || {};
+    const preset = presetForCast(cm || {});
+    const P = VOICE_BY_ID[preset] || {};
+    return { preset, pitch: v.pitch != null && v.preset ? v.pitch : P.pitch, rate: v.rate != null && v.preset ? v.rate : P.rate, voiceName: v.name || v.voiceName, key: 'c:' + (cm && cm.id), gender: P.gender || d.gender };
+  }
+  narratorVoice() {
+    const p = this.project; const id = p.narratorVoice || (p.storyMeta && p.storyMeta.narratorVoice) || 'narrator';
+    const P = VOICE_BY_ID[id] || VOICE_BY_ID.narrator;
+    return { preset: id, pitch: P.pitch, rate: P.rate, voiceName: p.narratorVoiceName, key: 'narrator', gender: P.gender, speed: p.voiceSpeed || 1 };
+  }
+  say(text, v, end) {
+    audio.setDuck(true);
+    this.speechEnd = end;
+    Voice.speak(text, v).then(() => { if (!Voice.speaking) audio.setDuck(false); });
   }
   events(a, b) {
     if (!this.project) return;
@@ -60,18 +83,26 @@ export class Player {
     if (la.index !== lb.index) this.updateMusic();
     const sc = p.scenes[lb.index]; const ta = la.index === lb.index ? la.t : -0.001, tb = lb.t;
     if (!this.sound && !this.voices) return;
+    const narrate = this.voices && p.narrate !== false;
+    // narration: one spoken line per narration window (or the whole caption for older projects)
+    if (narrate) {
+      if (sc.narration && sc.narration.length) { for (const n of sc.narration) if (n.start > ta && n.start <= tb) this.say(n.text, this.narratorVoice(), n.start + n.dur); }
+      else if (sc.caption && 0.3 > ta && 0.3 <= tb) this.say(sc.caption, this.narratorVoice(), null);
+    }
     for (const c of sc.clips || []) {
       if (c.start > ta && c.start <= tb) {
         const m = getMotion(c.motion, this.custom);
-        if (this.sound && m.sfx && m.sfx !== 'step') audio.sfx(m.sfx);
-        if (this.voices && c.say) {
+        if (this.sound && m.sfx && m.sfx !== 'step' && !(sc.sfx && sc.sfx.length && p.storyMeta && ['horror', 'thriller', 'tragedy', 'romance', 'noir'].includes(p.storyMeta.genre))) audio.sfx(m.sfx);
+        if (this.voices && c.say && p.dialogueVoices !== false) {
           const actor = sc.actors.find((x) => x.id === c.actorId); const cm = actor && castMember(p, actor.castId);
-          Voice.speak(c.say, { ...(cm?.data?.voice || {}), name: cm?.name });
+          this.say(c.say, { ...this.voiceFor(cm), tone: c.tone || (c.motion === 'shout' ? 'shout' : null) }, c.start + c.dur);
         }
       }
     }
-    if (this.sound) for (const f of sc.fx || []) if (f.start > ta && f.start <= tb && FX_SFX[f.type]) audio.sfx(FX_SFX[f.type]);
-    if (this.voices && sc.caption && this.project.narrate && 0.3 > ta && 0.3 <= tb) Voice.speak(sc.caption, { pitch: 1, rate: 1, name: 'narrator' });
+    if (this.sound) {
+      for (const f of sc.fx || []) if (f.start > ta && f.start <= tb && FX_SFX[f.type]) audio.sfx(FX_SFX[f.type]);
+      for (const x of sc.sfx || []) if (x.t > ta && x.t <= tb && p.sceneSfx !== false) audio.sfx(x.name, x.soft);
+    }
   }
   destroy() { this.pause(); }
 }
@@ -94,7 +125,7 @@ export async function exportVideo(project, { height = 720, fps = 30, sound = tru
     if (sound) { audio.ensure(); const dest = audio.streamDestination(); if (dest) dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr)); }
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: height >= 1080 ? 8e6 : 5e6 });
     const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    rec.onstop = () => { audio.stopMusic(0.1); resolve(new Blob(chunks, { type: mime.split(';')[0] })); };
+    rec.onstop = () => { audio.stopMusic(0.1); audio.stopAmbience(0.1); resolve(new Blob(chunks, { type: mime.split(';')[0] })); };
     const dur = totalDuration(project);
     const p = new Player(c, { sound, voices: false, captions: project.captions !== false });
     p.setProject(project, custom);
@@ -104,7 +135,7 @@ export async function exportVideo(project, { height = 720, fps = 30, sound = tru
     const iv = setInterval(() => {
       if (signal && signal.aborted) { clearInterval(iv); rec.stop(); reject(new Error('cancelled')); return; }
       const t = Math.min(dur, (performance.now() - t0) / 1000);
-      if (sound) { const idx = locate(project, t).index; const m = project.music === false ? 'none' : project.scenes[idx].music || 'none'; if (m !== mood) { mood = m; audio.playMood(m); } p.events(prev, t); }
+      p.t = t; if (sound) { const idx = locate(project, t).index; if (idx !== mood) { mood = idx; p.updateMusic(); } p.events(prev, t); }
       p.t = t; p.draw(); prev = t;
       onProgress && onProgress(t / dur);
       if (t >= dur) { clearInterval(iv); setTimeout(() => rec.stop(), 300); }

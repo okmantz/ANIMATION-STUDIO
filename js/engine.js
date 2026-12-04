@@ -1,6 +1,7 @@
 // Playback engine: evaluates a project at any time and renders frames to a canvas.
 import { drawCharacter, REST, dims } from './rig.js';
 import { getMotion, poseAt, blendPose } from './motions.js';
+import { drawCaption, drawBubble, resolveCaptionStyle, resolveBubbleStyle } from './captions.js';
 import { drawBackground, drawProp, drawEffect, drawWeather, camApply, GROUND, LOC_BY_ID, EFFECTS } from './world.js';
 import { lerp, ease, clamp, rr, seeded, rgba, loadImage } from './util.js';
 
@@ -46,6 +47,7 @@ export function autoDuration(sc) {
   for (const c of sc.clips || []) end = Math.max(end, c.start + c.dur);
   for (const f of sc.fx || []) end = Math.max(end, f.start + f.dur);
   for (const c of sc.cams || []) end = Math.max(end, c.start + c.dur);
+  for (const n of sc.narration || []) end = Math.max(end, n.start + n.dur);
   if (sc.titleCard) end = Math.max(end, 3);
   return Math.round((end + 0.8) * 10) / 10;
 }
@@ -153,6 +155,13 @@ export function evalCamera(scene, t, states, W, H, project) {
   // impact punch-in on hits (snappier styles punch harder)
   for (const h of sceneHits(scene)) { const d = t - h.t; if (d > -0.05 && d < 0.3) { const k = d < 0 ? 1 + d / 0.05 : 1 - d / 0.3; f.zoom += 0.07 * (S.camPunch || 1) * k; amp = Math.max(amp, 7 * (S.camPunch || 1) * k); } }
   if (amp) { f.x += Math.sin(t * 63) * amp; f.y += Math.cos(t * 51) * amp * 0.7; }
+  // camera feel: handheld breathing sway, plus a slow "creep" push on held shots for dark stories
+  const feel = scene.camFeel || (S.camEase >= 1 ? 'drift' : null);
+  if (feel === 'handheld' || feel === 'drift') {
+    const k = feel === 'handheld' ? 1 : 0.45; const I = 0.6 + (scene.intensity || 0.3) * 0.8;
+    f.x += (Math.sin(t * 0.9) * 5 + Math.sin(t * 2.3 + 1) * 2.2) * k * I; f.y += (Math.cos(t * 0.7) * 3.2 + Math.sin(t * 1.9) * 1.4) * k * I;
+    const held = cur ? t - cur.start : t; f.zoom *= 1 + Math.min(0.06, held * 0.006) * k;
+  }
   return f;
 }
 
@@ -174,6 +183,28 @@ export function sceneStates(project, scene, t, custom) {
   return (scene.actors || []).map((a) => ({ actor: a, ch: getChar(project, a), st: evalActor(scene, a, t, custom) })).filter((s) => s.ch);
 }
 
+// Lighting + set events (lights flicker, doors open, clocks melt, trains arrive) resolved at time t
+export function sceneStateAt(scene, t) {
+  const st = {};
+  let light = null; for (const l of scene.lights || []) if (l.t <= t) light = l.mode;
+  if (light) st.light = light;
+  for (const e of scene.events || []) {
+    if (e.t > t) continue;
+    if (e.key === 'melt') st.melt = clamp((t - e.t) / 3.5, 0, 1) * (e.val || 1);
+    else if (e.key === 'train') st.train = e.val;
+    else st[e.key] = e.val;
+  }
+  return st;
+}
+function lightOverlay(ctx, W, H, mode, t, S) {
+  if (!mode || mode === 'normal') return;
+  ctx.save();
+  if (mode === 'dark') { const g = ctx.createRadialGradient(W / 2, H * 0.55, H * 0.15, W / 2, H * 0.55, W * 0.75); g.addColorStop(0, 'rgba(0,0,8,0)'); g.addColorStop(1, 'rgba(0,0,8,.55)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  if (mode === 'flicker') { const f = Math.sin(t * 31) * Math.sin(t * 7.3) > 0.55 ? 0.55 : Math.sin(t * 13) > 0.92 ? 0.35 : 0.05; ctx.fillStyle = `rgba(0,0,6,${f})`; ctx.fillRect(0, 0, W, H); }
+  if (mode === 'blackout') { const g = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.05, W / 2, H * 0.5, W * 0.55); g.addColorStop(0, 'rgba(0,0,4,.62)'); g.addColorStop(1, 'rgba(0,0,4,.94)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+
 // Renders a scene at local time t into ctx (already scaled to W x H design units)
 export function renderScene(ctx, project, scene, t, o = {}) {
   const { W, H } = worldSize(project.aspect);
@@ -188,7 +219,9 @@ export function renderScene(ctx, project, scene, t, o = {}) {
   const time = scene.bg?.time || loc.time || 'day';
   const hits = sceneHits(scene);
   ctx.save();
-  drawBackground(ctx, scene, W, H, cam, t, style);
+  const sstate = sceneStateAt(scene, t);
+  const sceneNow = Object.keys(sstate).length ? { ...scene, ...sstate } : scene;
+  drawBackground(ctx, sceneNow, W, H, cam, t, style);
   ctx.save(); camApply(ctx, cam, W, H, 1);
   const props = scene.props || [];
   for (const p of props.filter((p) => !p.front)) { drawProp(ctx, p, W, H, t, time, style); if (o.selected === p.id) selBox(ctx, p.x * W - 80 * (p.s || 1), (p.y ?? GROUND) * H - 200 * (p.s || 1), 160 * (p.s || 1), 200 * (p.s || 1)); }
@@ -224,7 +257,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
     }
     lctx.save(); lctx.translate(x, gy + (s.actor.y || 0)); lctx.scale(sc * s.st.facing, sc);
     if (s.ch.species === 'ghost') lctx.translate(0, -30 + Math.sin(t * 2) * 8);
-    drawCharacter(lctx, s.ch, s.st.pose, { t: ta + (s.actor.x || 0) * 10, expr: s.st.expr, talking: s.st.talking, itemOut: s.st.armed, style, mouth: s.st.mouth, squash });
+    drawCharacter(lctx, s.ch, s.st.pose, { t: ta + (s.actor.x || 0) * 10, expr: s.st.expr, talking: s.st.talking, itemOut: s.st.armed, style, mouth: s.st.mouth, squash, motion: s.st.clip ? s.st.clip.motion : null });
     lctx.restore();
     if (S.dust) for (const c of s.st.clip ? [s.st.clip] : []) if ((c.motion === 'run' || c.motion === 'jump') && t - c.start < 0.5) drawEffect(ctx, 'dust', (t - c.start) / 0.5, t - c.start, x - (Math.sign(s.st.facing) || 1) * 30 * sc, gy, sc * 0.8, 1);
   }
@@ -267,6 +300,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
     if (S.onomatopoeia && d < 0.55 && h.motion !== 'cast') pow(ctx, POW[Math.abs(Math.round(h.t * 7)) % POW.length], hx, hy - 70 * sc, d / 0.55, sc);
   }
   ctx.restore();
+  lightOverlay(ctx, W, H, sstate.light, t, S);
   drawWeather(ctx, scene.bg?.weather ?? loc.weather, W, H, t);
   // filters & style grading
   grade(ctx, W, H, scene.filter, style, t, S, hits);
@@ -276,10 +310,17 @@ export function renderScene(ctx, project, scene, t, o = {}) {
     const wx = s.st.x * W, wy = gy - 250 * sc + Math.min(0, s.st.pose.hipY || 0) * sc;
     const sx = (wx - cam.x) * cam.zoom + W / 2, sy = (wy - cam.y) * cam.zoom + H / 2;
     const clip = s.st.clip; const p = clip ? (t - clip.start) / clip.dur : 1;
-    bubble(ctx, s.st.say, sx, sy, W, H, p, style, S, clip && clip.motion === 'shout');
+    const kind = resolveBubbleStyle(project, S, clip);
+    const cm = castMember(project, s.actor.castId);
+    drawBubble(ctx, s.st.say, sx, sy, W, H, p, kind, S, { name: cm && (cm.name || cm.data?.name), color: cm && cm.data?.accent, tone: clip && clip.tone });
   }
   if (scene.titleCard) titleCard(ctx, scene.titleCard, W, H, t, sceneDuration(scene), style, S);
-  if (o.captions !== false && project.captions !== false && scene.caption) caption(ctx, scene.caption, W, H, t, sceneDuration(scene), S);
+  if (o.captions !== false && project.captions !== false) {
+    const cs = resolveCaptionStyle(project, S);
+    if (scene.narration && scene.narration.length && project.captionMode !== 'scene') {
+      for (const n of scene.narration) if (t >= n.start - 0.1 && t < n.start + n.dur + 0.25) drawCaption(ctx, n.text, W, H, t - n.start + 0.1, n.dur + 0.35, cs, S, S.letterbox);
+    } else if (scene.caption) drawCaption(ctx, scene.caption, W, H, t, sceneDuration(scene), cs, S, S.letterbox);
+  }
   frameFx(ctx, W, H, t, S, scene);
   ctx.restore();
   return { cam, states, W, H };

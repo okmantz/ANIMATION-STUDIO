@@ -6,6 +6,8 @@ import { STYLES, totalDuration, worldSize, sceneStart, sceneDuration } from '../
 import { MOODS } from '../audio.js';
 import { download, esc, fmtTime, clone } from '../util.js';
 import { sceneThumb } from './common.js';
+import { mediaPanel } from './media-ui.js';
+import { audio } from '../player.js';
 
 const safe = (s) => (s || 'animation').replace(/[^\w\- ]+/g, '').trim() || 'animation';
 
@@ -16,7 +18,7 @@ export function openExport(project, currentTime = 0) {
   const m = modal({
     title: 'Export & share', wide: true,
     body: `<div class="export-grid">
-      <button class="export-opt" data-x="video" ${mime ? '' : 'disabled'}>${icon('film', 26)}<b>Video (${ext})</b><small>${mime ? `With music & sound effects · ${fmtTime(dur).replace(/\.\d$/, '')} long` : 'Not supported in this browser'}</small></button>
+      <button class="export-opt" data-x="video" ${mime ? '' : 'disabled'}>${icon('film', 26)}<b>Video (${ext})</b><small>${mime ? `Score, ambience & effects · ${fmtTime(dur).replace(/\.\d$/, '')} long` : 'Not supported in this browser'}</small></button>
       <button class="export-opt" data-x="gif">${icon('image', 26)}<b>Animated GIF</b><small>Silent loop, great for chats & socials</small></button>
       <button class="export-opt" data-x="png">${icon('camera', 26)}<b>Still frame (PNG)</b><small>Full-HD image of the current frame</small></button>
       <button class="export-opt" data-x="board">${icon('grid', 26)}<b>Storyboard PDF</b><small>Printable scene sheet with notes</small></button>
@@ -73,23 +75,30 @@ function printBoard(project) {
 export function openSettings(project, onChange) {
   const m = modal({
     title: 'Project settings', wide: true,
-    body: `<label class="field"><span>Title</span><input class="input" data-k="title" value="${esc(project.title)}"/></label>
-      <div class="field"><span>Visual style</span><div class="style-pills">${STYLES.map((s) => `<button class="pill ${s.id === project.style ? 'on' : ''}" data-style="${s.id}">${s.name}</button>`).join('')}</div></div>
-      <div class="field"><span>Format</span>${seg('aspect', [['16:9', 'Landscape'], ['9:16', 'Vertical'], ['1:1', 'Square'], ['4:5', 'Portrait']], project.aspect)}</div>
-      <div class="toggles">
-        <label class="toggle"><input type="checkbox" data-b="music" ${project.music !== false ? 'checked' : ''}/><span></span>Music</label>
-        <label class="toggle"><input type="checkbox" data-b="captions" ${project.captions !== false ? 'checked' : ''}/><span></span>Captions</label>
-        <label class="toggle"><input type="checkbox" data-b="voices" ${project.voices ? 'checked' : ''}/><span></span>Read dialogue aloud in preview</label>
-        <label class="toggle"><input type="checkbox" data-b="narrate" ${project.narrate ? 'checked' : ''}/><span></span>Narrate captions in preview</label>
+    body: `<div class="settings-tabs">${seg('stab', [['look', 'Look'], ['sound', 'Sound & voice'], ['captions', 'Captions'], ['story', 'Story']], 'look')}</div>
+      <div data-pane="look">
+        <label class="field"><span>Title</span><input class="input" data-k="title" value="${esc(project.title)}"/></label>
+        <div class="field"><span>Visual style</span><div class="style-pills">${STYLES.map((s) => `<button class="pill ${s.id === project.style ? 'on' : ''}" data-style="${s.id}">${s.name}</button>`).join('')}</div></div>
+        <div class="field"><span>Format</span>${seg('aspect', [['16:9', 'Landscape'], ['9:16', 'Vertical'], ['1:1', 'Square'], ['4:5', 'Portrait']], project.aspect)}</div>
       </div>
-      <label class="field"><span>Story text</span><textarea class="input" rows="5" data-k="story">${esc(project.story || '')}</textarea></label>
-      <p class="muted small">Voices use your browser's built-in speech and play during preview only.</p>`,
+      <div data-pane="sound" hidden></div>
+      <div data-pane="captions" hidden></div>
+      <div data-pane="story" hidden><label class="field"><span>Story text</span><textarea class="input" rows="10" data-k="story">${esc(project.story || '')}</textarea></label><p class="muted small">To rebuild scenes from edited text, use “Regenerate” on the storyboard.</p></div>`,
     actions: [{ label: 'Done', kind: 'primary' }],
   });
-  m.body.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) { project[k] = e.target.value; onChange('soft'); } });
-  m.body.addEventListener('change', (e) => { const b = e.target.dataset.b; if (b) { project[b] = e.target.checked; onChange(); } });
-  m.body.addEventListener('click', (e) => {
-    const s = e.target.closest('[data-style]'); if (s) { project.style = s.dataset.style; m.body.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x === s)); onChange(); }
+  const panel = mediaPanel(project, () => onChange(), { cast: project.cast, genre: false, autoTheme: project.scenes.find((s) => s.music && s.music !== 'none')?.music, autoNarrator: project.storyMeta?.narratorVoice, onMix: (x) => audio.setVolumes(x.music, x.sfx, x.amb) });
+  // split the shared panel: sound+voice sections in one tab, captions in another
+  const secs = panel.querySelectorAll('.mp-sec');
+  const sound = m.body.querySelector('[data-pane="sound"]'); const caps = m.body.querySelector('[data-pane="captions"]');
+  sound.appendChild(panel); caps.appendChild(secs[2]);
+  m.body.querySelector('[data-seg="stab"]').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; m.body.querySelectorAll('[data-seg="stab"] button').forEach((x) => x.classList.toggle('on', x === b)); m.body.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.v)); if (b.dataset.v === 'captions') panel.redraw(); };
+  // captions pane events go to the panel's handlers by re-dispatching
+  caps.addEventListener('click', (e) => { const tile = e.target.closest('[data-tiles] .tile'); if (tile) { const k = tile.parentElement.dataset.tiles; project[k] = tile.dataset.v; tile.parentElement.querySelectorAll('.tile').forEach((x) => x.classList.toggle('on', x === tile)); onChange(); } });
+  caps.addEventListener('change', (e) => { const b = e.target.dataset.b; if (b) { project[b] = e.target.checked; onChange(); } });
+  m.body.querySelector('[data-pane="look"]').addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) { project[k] = e.target.value; onChange('soft'); } });
+  m.body.querySelector('[data-pane="story"]').addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) { project[k] = e.target.value; onChange('soft'); } });
+  m.body.querySelector('[data-pane="look"]').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-style]'); if (s) { project.style = s.dataset.style; m.body.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x === s)); onChange(); panel.redraw(); }
     const a = e.target.closest('[data-seg="aspect"] button'); if (a) { project.aspect = a.dataset.v; m.body.querySelectorAll('[data-seg="aspect"] button').forEach((x) => x.classList.toggle('on', x === a)); onChange(); }
   });
 }
@@ -101,7 +110,7 @@ export function openPreview(project, start = 0) {
     <button class="icon-btn" data-snd title="Sound">${icon('volume')}</button><button class="icon-btn" data-vo title="Voices">${icon('mic')}</button><button class="icon-btn" data-fs title="Fullscreen">${icon('full')}</button><button class="icon-btn" data-close title="Close">${icon('x')}</button></div>`, onClose: () => { player.destroy(); removeEventListener('resize', fit); document.removeEventListener('keydown', onKey); } });
   const cv = m.body.querySelector('canvas'); const stage = m.body.querySelector('.pv-stage');
   const { W, H } = worldSize(project.aspect);
-  const player = new Player(cv, { sound: true, voices: !!project.voices, onFrame: (t) => { m.body.querySelector('[data-tm]').textContent = fmtTime(t); m.body.querySelector('[data-scrub]').value = t; }, onState: (p) => (m.body.querySelector('[data-pp]').innerHTML = icon(p ? 'pause' : 'play')) });
+  const player = new Player(cv, { sound: true, voices: project.voices !== false, onFrame: (t) => { m.body.querySelector('[data-tm]').textContent = fmtTime(t); m.body.querySelector('[data-scrub]').value = t; }, onState: (p) => (m.body.querySelector('[data-pp]').innerHTML = icon(p ? 'pause' : 'play')) });
   const fit = () => { const r = stage.getBoundingClientRect(); const maxH = Math.min(window.innerHeight * 0.74, r.width * (H / W)); const w = Math.min(r.width, maxH * (W / H)); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(w * (H / W) * dpr); cv.style.width = w + 'px'; cv.style.height = w * (H / W) + 'px'; player.draw(); };
   player.setProject(project, App.motions); player.t = start; setTimeout(() => { fit(); player.play(); }, 60);
   addEventListener('resize', fit);
@@ -109,7 +118,7 @@ export function openPreview(project, start = 0) {
   m.body.querySelector('[data-scrub]').oninput = (e) => player.seek(+e.target.value);
   m.body.querySelector('[data-close]').onclick = () => m.close();
   const snd = m.body.querySelector('[data-snd]'); snd.onclick = () => { player.sound = !player.sound; snd.innerHTML = icon(player.sound ? 'volume' : 'mute'); if (!player.sound) { player.pause(); player.play(); } };
-  const vo = m.body.querySelector('[data-vo]'); vo.classList.toggle('on', player.voices); vo.onclick = () => { player.voices = !player.voices; vo.classList.toggle('on', player.voices); toast(player.voices ? 'Dialogue voices on' : 'Voices off'); };
+  const vo = m.body.querySelector('[data-vo]'); vo.classList.toggle('on', player.voices); vo.onclick = () => { player.voices = !player.voices; vo.classList.toggle('on', player.voices); toast(player.voices ? 'Voice-over on' : 'Voice-over off'); };
   m.body.querySelector('[data-fs]').onclick = () => { const e = m.root.querySelector('.modal'); (document.fullscreenElement ? document.exitFullscreen() : e.requestFullscreen?.())?.then?.(() => setTimeout(fit, 100)); };
   cv.onclick = () => player.toggle();
   const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); player.toggle(); } };

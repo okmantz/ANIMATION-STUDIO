@@ -3,6 +3,7 @@
 // Every shape is drawn as a closed volume with an outline "under-stroke", then shaded according to the
 // active style profile (cel / soft / ink / hatch / flat), with rim light, glow and line boil per style.
 import { DEG, shade, mix, getImage, rgba } from './util.js';
+import { drawSprite, drawSilhouette } from './avatar.js';
 import { profile, paintColor, shadowColor, lightColor } from './styles.js';
 
 export const BONES = ['lean', 'neck', 'head', 'uaR', 'faR', 'uaL', 'faL', 'thR', 'shR', 'thL', 'shL', 'hipY', 'hipX', 'rot'];
@@ -277,6 +278,8 @@ const BOTTOM = {
 // opts: { t, expr, talking, itemOut, style, alpha, mouth, S, squash, light, look }
 // ====================================================================================
 export function drawCharacter(ctx, ch, pose, opts = {}) {
+  if (ch && ch.sprite && ch.sprite.idle) return drawSprite(ctx, ch, pose, opts);
+  if (ch && ch.silhouette && !opts._noSil) return drawSilhouette(ctx, ch, (g) => drawCharacter(g, ch, pose, { ...opts, _noSil: true }), { ...opts, pose });
   const prevS = S, prevL = LIGHT;
   S = { ...profile(opts.style), ...(opts.S || {}) };
   if (opts.light) LIGHT = opts.light;

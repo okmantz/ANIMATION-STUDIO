@@ -49,3 +49,13 @@ Name characters ("a knight named Leo"), say where things happen ("in the dark fo
   - New places open with an establishing shot.
   - The cut adapts when you change the art style.
 - **More effects** (impact, slash, beam, magic circle, vortex, fireworks, heal, teleport…) and **more props** (trees, water, structures, sky…), organised in categories.
+
+## v3 — Cinema update
+
+- **Story director**: detects genre (horror, thriller, drama, romance, comedy, adventure, fantasy, sci-fi, kids, action, noir), first-person narration, flashbacks/memories and inner thoughts. It picks the look, lighting, camera feel, transitions and score to match. Memory scenes play in a dark void; remembered people are not put on screen.
+- **New sets**: bathroom, haunted hallway (clocks, three doors), subway platform, train car, void, alley, hospital. Story events drive them: lights flicker or blow out, clocks show the time from the text and melt, doors open, train headlights arrive.
+- **Film score engine**: 25 procedural themes (dread, suspense, terror, haunted music box, noir, tragic, melancholy, romance, wonder, epic, action, synthwave…) with convolution reverb, piano, strings, bells, drones and heartbeat. Intensity layers follow the tension of each scene, and the music ducks under speech.
+- **Ambience + story SFX**: 29 ambience beds (room tone, subway, rain, forest at night…), plus effects such as shatter, creak, tick, whisper, scream, snap, train horn and rush, placed on the exact line where they happen.
+- **Voice-over**: the narrator reads each caption line, and every character gets their own voice (19 presets: dark narrator, eerie girl, demon shadow, elderly man…). Previewable and recastable in Settings → Sound & voice. Voices play in the preview only, because browsers can't record speech synthesis.
+- **Caption styles** (14) and **speech-bubble styles** (14), including cinema subtitles, word-highlight karaoke, bold social, typewriter, horror, terminal, whisper, thought cloud, glass and named subtitles.
+- **Custom art**: upload full-body PNG characters (with optional extra poses) and your own landscapes with story keywords, and the story reader uses them automatically.

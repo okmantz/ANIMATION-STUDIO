@@ -62,11 +62,17 @@ export function sceneThumb(canvas, project, index, t = null) {
 }
 
 export function buildProject(story, o = {}) {
-  const parsed = parseStory(story, { characters: App.allCharacters(), title: o.title, byline: o.byline, titleCard: o.titleCard });
+  const parsed = parseStory(story, { characters: App.allCharacters(), title: o.title, byline: o.byline, titleCard: o.titleCard, genre: o.genre && o.genre !== 'auto' ? o.genre : undefined, locations: App.locs || [] });
+  const st = parsed.story || {};
   const p = {
-    id: uid('proj'), title: parsed.title, story, style: o.style || 'cartoon', aspect: o.aspect || '16:9', music: o.music !== false, captions: o.captions !== false, voices: !!o.voices, narrate: false,
-    cast: parsed.cast, scenes: parsed.scenes, createdAt: Date.now(), updatedAt: Date.now(), version: 1,
+    id: uid('proj'), title: parsed.title, story, style: o.style || st.look || 'cartoon', aspect: o.aspect || '16:9',
+    music: o.music !== false, musicTheme: o.musicTheme || 'auto', ambience: o.ambience !== false,
+    captions: o.captions !== false, captionStyle: o.captionStyle || 'auto', bubbleStyle: o.bubbleStyle || 'auto',
+    voices: o.voices !== false, narrate: o.narrate !== false, dialogueVoices: true, narratorVoice: o.narratorVoice || st.narratorVoice || 'narrator',
+    genre: st.genre || 'adventure', storyProfile: st,
+    cast: parsed.cast, scenes: parsed.scenes, createdAt: Date.now(), updatedAt: Date.now(), version: 2,
   };
+  p.storyMeta = st;
   return { project: p, parsed };
 }
 
@@ -76,7 +82,7 @@ export async function saveWithThumb(p) {
 }
 
 export function blankScene(project, preset = 'meadow') {
-  return { id: uid('scene'), title: 'New scene', dur: 5, bg: { preset, time: null, weather: null }, actors: [], clips: [], fx: [], cams: [], props: [], transition: 'auto', filter: 'none', music: 'adventure', caption: '' };
+  return { id: uid('scene'), title: 'New scene', dur: 5, bg: { preset, time: null, weather: null }, actors: [], clips: [], fx: [], cams: [], props: [], transition: 'auto', filter: 'none', music: project && project.scenes && project.scenes[0] ? project.scenes[project.scenes.length - 1].music || 'adventure' : 'adventure', ambience: 'auto', caption: '' };
 }
 export function relayout(scene) { if (scene.autoDur !== false) scene.dur = autoDuration(scene); }
 export { clone, uid };

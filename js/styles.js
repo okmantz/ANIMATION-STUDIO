@@ -14,6 +14,13 @@ const P = (o) => ({
 });
 
 export const STYLE_PROFILES = {
+  cinematic: P({
+    name: 'Cinematic', desc: 'Film lighting, widescreen bars, grain and slow camera', vibe: 'Prestige drama/horror: moody light, shallow focus, quiet captions.',
+    lw: 1.6, ol: '#0d0b12', shade: 'cel', shadeAmt: 0.42, shadeTint: '#141a2e', hiAmt: 0.12, hiTint: '#ffe8c8', eye: 'almond', hairShine: 'ring', rim: 0.6, rimCol: '#cfe0ff',
+    head: 0.92, legs: 1.12, grain: 0.22, letterbox: 0.085, bloom: 0.18, bgFilter: 'saturate(0.82) contrast(1.1)', dof: 1.2, vignette: 0.5,
+    transition: 'fade', transDur: 1.0, camEase: 1.1, camPunch: 0.7, bubble: 'subtitle', capStyle: 'cinema',
+    font: '"Cormorant Garamond", "Fraunces", Georgia, serif', capFont: '"Inter", system-ui, sans-serif',
+  }),
   cartoon: P({
     name: 'Cartoon', desc: 'Bold lines, bouncy squash & stretch, bright colour', vibe: 'Saturday-morning energy: everything overshoots and bounces.',
     lw: 3.4, ol: '#1b1824', shade: 'cel', shadeAmt: 0.2, eye: 'cartoon', hairShine: 'blob',
