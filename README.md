@@ -25,3 +25,27 @@ Updates: push new files and refresh. The app works offline after the first visit
 ## Tips for stories
 
 Name characters ("a knight named Leo"), say where things happen ("in the dark forest", "at the castle"), use action verbs, and put dialogue in quotes. Tap **Story writing tips** in the app for more.
+
+## v2 — Pro update
+
+- **52 redesigned characters.** They use rounded capsule limbs, smooth shading with rim light, and expressive faces. The roster includes the casual crew, family, professionals, fantasy characters (knight, samurai, viking, pirate, wizard, fairy) and heroes. Captain Volt wears an original *spark-shield* emblem.
+- **30 painted landscapes** in `assets/landscapes/`, grouped by City, Fantasy, Nature and Space. Each has a matching ground texture, ambient weather and scene light that tints the characters.
+- **A real look for every art style** (`js/styles.js`):
+  - **Anime:** animates "on twos", with speed lines, impact frames, bloom and depth of field.
+  - **Cartoon:** squash & stretch and dust puffs.
+  - **Comic:** ink and halftone, POW lettering, panel slides.
+  - **Storybook:** paper texture and page turns.
+  - **Noir:** grain and letterbox bars.
+  - **Neon:** glow, scanlines and glitches.
+  - **Whiteboard:** marker lines that boil.
+  - Each style also has its own speech bubbles, captions and fonts.
+- **22 transitions:** cut, smash, flash, whip, zoom, glitch, panel, slide, fade, fade-to-white, crossfade, dissolve, wipe, iris, shape, clock, blinds, page turn, hand wipe, ripple, blur and spin. Each scene has a transition-length control. The outgoing scene keeps playing during the transition, so frames never freeze.
+- **13 colour filters**, including cinematic, golden hour, horror and VHS.
+- **Smarter story engine.** It picks each cut from the story's pacing:
+  - Chapter breaks (`***`, `Chapter 2`) and time skips get page turns or long fades.
+  - "Suddenly" moments get smash cuts or flashes.
+  - Fights get whip pans, and quiet scenes get dissolves.
+  - Flashbacks ripple in and out.
+  - New places open with an establishing shot.
+  - The cut adapts when you change the art style.
+- **More effects** (impact, slash, beam, magic circle, vortex, fireworks, heal, teleport…) and **more props** (trees, water, structures, sky…), organised in categories.
