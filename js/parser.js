@@ -1,0 +1,588 @@
+// Rule-based story understanding: turns plain prose into cast, scenes and timed animation beats.
+import { CHARACTERS } from './characters.js';
+import { LOCATIONS } from './world.js';
+import { uid, clone, clamp } from './util.js';
+import { autoDuration } from './engine.js';
+
+// ---------- vocabulary ----------
+function forms(w) {
+  if (w.includes(' ')) { const [h, ...r] = w.split(' '); return forms(h).map((f) => [f, ...r].join(' ')); }
+  const out = [w];
+  if (/[^aeiou]y$/.test(w)) out.push(w.slice(0, -1) + 'ies', w.slice(0, -1) + 'ied', w + 'ing');
+  else if (/e$/.test(w)) out.push(w + 's', w + 'd', w.slice(0, -1) + 'ing');
+  else if (/(s|sh|ch|x|z)$/.test(w)) out.push(w + 'es', w + 'ed', w + 'ing');
+  else if (/^[^aeiou]*[aeiou][bdgmnprt]$/.test(w) && w.length <= 4) out.push(w + 's', w + w.slice(-1) + 'ed', w + w.slice(-1) + 'ing');
+  else out.push(w + 's', w + 'ed', w + 'ing');
+  return out;
+}
+const V = (motion, words, irr = [], extra = {}) => ({ motion, words, irr, ...extra });
+const VERBS = [
+  V('breath', ['breathe fire', 'spit fire', 'blast fire', 'shoot fire'], ['breathed fire', 'breathes fire', 'breathing fire', 'spat fire']),
+  V('draw', [], [], { re: /\b(draw|drew|draws|drawn|drawing|pull(?:s|ed|ing)? out|unsheathe[sd]?|unsheathing|raise[sd]?|raising|grab(?:s|bed|bing)?|lift(?:s|ed|ing)?|ready|readies|readied|brandish(?:es|ed|ing)?)\s+(?:his|her|their|my|a|the|its)\s+(?:mighty\s+|trusty\s+|shining\s+|magic\s+)?(sword|blade|weapon|sabre|saber|katana)\b/i }),
+  V('exit', ['run away', 'walk away', 'fly away', 'go away', 'go home', 'leave', 'exit', 'disappear', 'vanish', 'flee', 'escape', 'depart', 'head home', 'storm off', 'walk off', 'run off'], ['ran away', 'flew away', 'went away', 'went home', 'left', 'fled', 'gone', 'stormed off', 'ran off']),
+  V('enter', ['come in', 'come out', 'walk in', 'step out', 'show up', 'pop up', 'burst in', 'appear', 'emerge', 'arrive', 'enter', 'join', 'materialize', 'land'], ['came in', 'came out', 'showed up', 'popped up', 'burst', 'bursts', 'rose', 'rises', 'arose', 'emerging', 'came along']),
+  V('lie', ['lie down', 'lay down'], ['lying down', 'lies down', 'lays down', 'laid down']),
+  V('shout', ['cry out', 'call out', 'shout', 'yell', 'scream', 'exclaim', 'bellow', 'command', 'demand', 'warn', 'shriek'], ['cried out', 'cries out', 'called out']),
+  V('turn', ['turn around', 'turn back', 'look back', 'glance back', 'spin around', 'turn', 'spin', 'whirl'], ['spun', 'spun around', 'turned around', 'turns around']),
+  V('pickup', ['pick up', 'grab', 'take', 'lift', 'collect', 'gather', 'snatch'], ['took', 'picked up', 'picks up', 'picking up', 'grabbed']),
+  V('sleep', ['fall asleep', 'sleep', 'nap', 'doze', 'snooze'], ['slept', 'asleep', 'fell asleep', 'falls asleep', 'dozed off']),
+  V('walk', ['walk', 'stroll', 'wander', 'march', 'step', 'head', 'approach', 'travel', 'go', 'come', 'move', 'trudge', 'pace', 'hike', 'proceed', 'return', 'follow', 'lead', 'journey', 'explore', 'search', 'cross', 'venture', 'wade', 'stride', 'limp', 'roam'], ['went', 'goes', 'came', 'comes', 'led', 'stepped', 'stepping', 'strode']),
+  V('run', ['run', 'rush', 'dash', 'sprint', 'race', 'hurry', 'chase', 'charge', 'bolt', 'scurry', 'gallop', 'zoom'], ['ran', 'running', 'runs']),
+  V('sneak', ['sneak', 'creep', 'tiptoe', 'crawl', 'prowl', 'hide', 'lurk'], ['snuck', 'crept', 'hid', 'hidden', 'hiding']),
+  V('jump', ['jump', 'leap', 'hop', 'bounce', 'spring', 'vault', 'dive'], ['leapt', 'sprang', 'hopped', 'hopping', 'dove']),
+  V('fly', ['fly', 'soar', 'glide', 'swoop', 'float', 'hover', 'flap'], ['flew', 'flies', 'flying', 'flown']),
+  V('sit', ['sit', 'perch', 'settle'], ['sat', 'sitting', 'sits', 'sat down']),
+  V('kneel', ['kneel', 'crouch', 'duck'], ['knelt']),
+  V('wave', ['wave', 'greet', 'salute'], []),
+  V('talk', ['say', 'talk', 'speak', 'tell', 'ask', 'reply', 'answer', 'explain', 'whisper', 'chat', 'discuss', 'announce', 'declare', 'mutter', 'respond', 'introduce', 'argue', 'sing', 'read', 'teach', 'present', 'describe', 'joke', 'promise', 'beg', 'plead'], ['said', 'spoke', 'told', 'spoken', 'says', 'sang', 'sung']),
+  V('laugh', ['laugh', 'giggle', 'chuckle', 'cackle', 'snicker'], []),
+  V('cry', ['cry', 'sob', 'weep', 'tear up', 'whimper'], ['wept']),
+  V('cheer', ['cheer', 'celebrate', 'rejoice', 'win', 'triumph'], ['won']),
+  V('dance', ['dance', 'boogie', 'twirl', 'party', 'groove'], []),
+  V('clap', ['clap', 'applaud'], ['clapped', 'clapping']),
+  V('point', ['point', 'gesture', 'indicate'], []),
+  V('think', ['think', 'wonder', 'ponder', 'consider', 'imagine', 'plan', 'decide', 'realize', 'realise', 'figure', 'study', 'learn'], ['thought']),
+  V('nod', ['nod'], ['nodded', 'nodding']),
+  V('shrug', ['shrug'], ['shrugged', 'shrugging']),
+  V('bow', ['bow', 'curtsy'], ['curtsied']),
+  V('hug', ['hug', 'embrace', 'cuddle', 'hold'], ['hugged', 'hugging', 'held']),
+  V('scared', ['tremble', 'shiver', 'shake', 'cower', 'panic', 'freeze', 'quiver', 'flinch'], ['froze', 'frozen', 'shook']),
+  V('look', ['look', 'see', 'notice', 'spot', 'discover', 'hear', 'find', 'stare', 'watch', 'glance', 'observe', 'sense', 'smell', 'peek', 'gaze', 'meet', 'face'], ['saw', 'seen', 'heard', 'found', 'met', 'sees']),
+  V('punch', ['punch', 'hit', 'strike', 'attack', 'fight', 'battle', 'smack', 'wrestle', 'tackle', 'box', 'bash'], ['struck', 'fought', 'hits']),
+  V('kick', ['kick'], []),
+  V('slash', ['slash', 'swing', 'stab', 'slice', 'parry', 'duel', 'fence'], ['swung']),
+  V('block', ['block', 'defend', 'shield', 'protect', 'guard', 'dodge'], []),
+  V('roar', ['roar', 'growl', 'snarl', 'howl', 'rumble', 'screech', 'hiss', 'bark', 'meow', 'purr'], []),
+  V('cast', ['cast', 'conjure', 'enchant', 'summon', 'zap', 'transform', 'heal', 'curse'], ['casts', 'casting']),
+  V('fall', ['fall', 'trip', 'stumble', 'collapse', 'faint', 'tumble', 'slip', 'die'], ['fell', 'fallen', 'died', 'dies', 'dying']),
+  V('push', ['push', 'shove', 'pull', 'drag'], []),
+  V('climb', ['climb', 'scale', 'clamber'], []),
+  V('swim', ['swim'], ['swam', 'swims', 'swimming']),
+  V('eat', ['eat', 'drink', 'cook', 'bake', 'taste'], ['ate', 'eaten', 'drank', 'drunk']),
+  V('smile', ['smile', 'grin', 'beam'], ['grinned', 'grinning']),
+].map((v) => ({ ...v, re: v.re || new RegExp('\\b(' + [...new Set([...v.words.flatMap(forms), ...v.irr])].sort((a, b) => b.length - a.length).map((s) => s.replace(/ /g, '\\s+')).join('|') + ')\\b', 'gi') }));
+for (const v of VERBS) if (!v.re.global) v.re = new RegExp(v.re.source, 'gi');
+
+const MOTION_DUR = { walk: 2.4, run: 1.6, sneak: 3, jump: 1.1, fly: 2.5, sit: 1.2, kneel: 1.2, lie: 1.4, sleep: 2.6, turn: 0.7, wave: 1.8, talk: 2, shout: 1.8, laugh: 2, cry: 2.5, cheer: 2, dance: 3, clap: 2, point: 1.5, think: 2.2, nod: 1.2, shrug: 1.2, bow: 1.6, hug: 1.6, scared: 1.8, look: 1.1, surprised: 1, punch: 1.6, kick: 0.9, slash: 1.6, block: 1, roar: 2, cast: 1.6, fall: 1.4, pickup: 1.4, push: 2, climb: 2, swim: 3, draw: 1.3, enter: 2.2, exit: 2.2, breath: 2, eat: 1.6, smile: 1.2, idle: 1.4 };
+
+const EMOTIONS = [
+  { re: /\b(afraid|scared|terrified|frightened|fearful|nervous|panicked|horrified|worried|anxious)\b/i, expr: 'scared', motion: 'scared' },
+  { re: /\b(happy|joyful|glad|delighted|excited|thrilled|cheerful|pleased|smiling|grinning|overjoyed|proud)\b/i, expr: 'happy' },
+  { re: /\b(sad|unhappy|upset|heartbroken|miserable|lonely|gloomy|depressed|sorrowful|tearful)\b/i, expr: 'sad' },
+  { re: /\b(angry|furious|mad|enraged|annoyed|grumpy|cross|livid|frustrated)\b/i, expr: 'angry' },
+  { re: /\b(surprised|shocked|amazed|astonished|stunned|startled)\b/i, expr: 'surprised', motion: 'surprised' },
+  { re: /\b(tired|sleepy|exhausted|drowsy|weary)\b/i, expr: 'sleepy' },
+  { re: /\b(in love|loving|adores?|kiss(?:es|ed)?|love[sd]?)\b/i, expr: 'love', fx: 'hearts' },
+  { re: /\b(confused|puzzled|unsure|curious|wondered|wondering)\b/i, expr: 'thinking', fx: 'question' },
+  { re: /\b(determined|brave|bold|fearless|confident|ready)\b/i, expr: 'determined' },
+  { re: /\b(smug|sly|cunning|sneaky|mischievous)\b/i, expr: 'smug' },
+];
+const FX_WORDS = [
+  { re: /\b(explo(?:de|des|ded|sion|sions)|boom|blast(?:ed)?|kaboom)\b/i, fx: 'explosion', shake: true },
+  { re: /\b(lightning|thunder(?:bolt)?)\b/i, fx: 'lightning', shake: true, weather: 'storm' },
+  { re: /\b(fire|flames?|burn(?:s|ed|ing)?|blaze|inferno)\b/i, fx: 'fire' },
+  { re: /\b(smoke|dust cloud|puff)\b/i, fx: 'smoke' },
+  { re: /\b(magic(?:al)?|spell|sparkl\w*|glitter\w*|glow\w*|shimmer\w*|enchant\w*|wish)\b/i, fx: 'sparkle' },
+  { re: /\b(music|song|sing(?:s|ing)?|sang|melody|tune)\b/i, fx: 'notes' },
+  { re: /\b(confetti|party|celebrat\w*|fireworks|hooray)\b/i, fx: 'confetti' },
+  { re: /\b(dizzy|knocked out|seeing stars)\b/i, fx: 'dizzy' },
+  { re: /\b(rainbow)\b/i, fx: 'rainbow' },
+  { re: /\b(noise|sound|crash|bang|thud|creak)\b/i, fx: 'question' },
+];
+const TIME_WORDS = [
+  [/\b(night|midnight|moonlight|moonlit|evening stars|dark night|nighttime|bedtime)\b/i, 'night'],
+  [/\b(sunset|dusk|evening|twilight)\b/i, 'sunset'],
+  [/\b(dawn|sunrise|morning|daybreak)\b/i, 'dawn'],
+  [/\b(noon|afternoon|daytime|sunny|bright day)\b/i, 'day'],
+];
+const WEATHER_WORDS = [[/\b(storm|stormy|thunderstorm)\b/i, 'storm'], [/\b(rain|raining|rainy|drizzle|pouring)\b/i, 'rain'], [/\b(snow|snowing|snowy|blizzard|snowflakes)\b/i, 'snow'], [/\b(fog|foggy|mist|misty|haze)\b/i, 'fog'], [/\b(autumn|fall leaves|leaves fell)\b/i, 'leaves'], [/\b(fireflies)\b/i, 'fireflies'], [/\b(blossom|petals|spring)\b/i, 'petals']];
+const SCENE_BREAK = /\b(later|the next day|next morning|the following|meanwhile|that night|hours later|days later|years later|soon after|afterwards|one day|elsewhere|back at|back in|finally|at last)\b/i;
+const FLASHBACK = /\b(remember(?:s|ed)?|recall(?:s|ed)?|dream(?:s|ed|t)?(?: of| about)?|thought back|long ago|years ago|in the past|flashback|memory|memories)\b/i;
+const NEGATION = /\b(not|never|no longer|n't|didn't|doesn't|don't|wasn't|isn't|couldn't|wouldn't|refused to|failed to|without)\b/i;
+
+const STOP = new Set('The A An And But Or So Then When While After Before Suddenly Once One Two Three He She They It We I You His Her Their Its Our My Your This That These Those There Here What Who Why How Where Yes No Oh Ah Wow Hey Hi Hello Goodbye Bye Okay Ok Well Now Soon Later Finally Meanwhile Today Tomorrow Yesterday Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Chapter Scene End The-End Mr Mrs Ms Dr Sir Lady Lord King Queen Prince Princess Captain Inside Outside Every Each All Some Many Most Just Please Thank Thanks Let Come Go Look Listen Stop Wait Run Help Not Never Always Again Also Still Even Only If Because Since Until Although Though As At In On Of For With From To By Into Onto Upon About Above Below Under Over Behind Through Across Near Far Far-away Far-off Night Day Morning Evening God Ma Pa Mom Dad Mum Grandma Grandpa Nobody Everyone Someone Anyone Something Nothing Everything'.split(' '));
+const FEMALE_NAMES = /^(mia|emma|olivia|ava|sophia|isabella|amelia|lily|ella|grace|chloe|zoe|nina|aria|luna|sara|sarah|anna|maria|julia|kate|lucy|alice|rose|ruby|ivy|eva|eve|elena|elsa|hannah|leah|molly|daisy|bella|stella|nora|clara|emily|jessica|jenny|jane|amy|lisa|linda|susan|mary|helen|laura|rachel|rebecca|nicole|ada|hazel|pip|maya|zara|layla|aisha|fatima|priya|mei|yuki|sofia|camila|valentina|gabriela|lucia|carmen|isabel|ana|paula|natalie|victoria|charlotte|abigail|harper|evelyn|scarlett|violet|penelope|aurora|willow|nova|iris|wendy|tina|diana|fiona|gina|holly|joy|kim|lola|mila|nadia|olga|pam|queenie|rita|tara|uma|vera|xena|yara|zelda|elara|ember)$/i;
+
+function sentenceSplit(text) {
+  const out = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]; cur += c;
+    if (c === '"') inQ = !inQ;
+    if (!inQ && /[.!?]/.test(c) && (i + 1 >= text.length || /\s/.test(text[i + 1]))) {
+      while (i + 1 < text.length && /["')\]]/.test(text[i + 1])) { cur += text[++i]; }
+      if (cur.trim()) out.push(cur.trim()); cur = '';
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+export function normalize(text) {
+  return String(text || '').replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/\r/g, '').replace(/[ \t]+/g, ' ');
+}
+
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ---------- main entry ----------
+export function parseStory(raw, opts = {}) {
+  const library = opts.characters || CHARACTERS;
+  let text = normalize(raw).trim();
+  let title = opts.title || '';
+  const firstLine = text.split('\n')[0].trim();
+  if (!title && firstLine && firstLine.length < 70 && !/[.!?"]$/.test(firstLine) && text.includes('\n')) { title = firstLine.replace(/^#+\s*/, ''); text = text.slice(firstLine.length).trim(); }
+  const paragraphs = text.split(/\n\s*\n+/).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean);
+  const plain = text.replace(/"[^"]*"/g, ' ');
+
+  // ---- cast discovery
+  const castMap = new Map(); // key -> entry
+  const addCast = (key, e) => { if (!castMap.has(key)) castMap.set(key, { key, mentions: 0, firstIdx: 1e9, ...e }); return castMap.get(key); };
+  const roleIndex = [];
+  for (const ch of library) for (const kw of ch.keywords || []) roleIndex.push({ kw, ch });
+  roleIndex.sort((a, b) => b.kw.length - a.kw.length);
+  // roles
+  const lower = plain.toLowerCase();
+  const usedRoleSpans = [];
+  for (const { kw, ch } of roleIndex) {
+    const re = new RegExp('\\b' + reEsc(kw) + '(?:s)?\\b', 'gi'); let m;
+    while ((m = re.exec(lower))) {
+      if (usedRoleSpans.some(([a, b]) => m.index < b && m.index + m[0].length > a)) continue;
+      usedRoleSpans.push([m.index, m.index + m[0].length]);
+      const e = addCast('role:' + ch.id, { role: kw, charId: ch.id, gender: ch.gender, name: '' , terms: new Set() });
+      e.terms.add(kw); e.mentions++; e.firstIdx = Math.min(e.firstIdx, m.index);
+    }
+  }
+  // proper names
+  const nameCounts = {};
+  const nameRe = /\b([A-Z][a-z]{1,14}(?:\s[A-Z][a-z]{1,14})?)\b/g; let m;
+  const sentStarts = new Set(); { const ss = /(^|[.!?]\s+|\n\s*)([A-Z])/g; let k; while ((k = ss.exec(plain))) sentStarts.add(k.index + k[1].length); }
+  while ((m = nameRe.exec(plain))) {
+    const words = m[1].split(' ');
+    const nm = words.filter((w) => !STOP.has(w)).join(' ');
+    if (!nm || STOP.has(words[0]) && words.length === 1) continue;
+    const isLoc = LOCATIONS.some((l) => l.kw.some((k) => k.toLowerCase() === nm.toLowerCase()));
+    if (isLoc) continue;
+    if (roleIndex.some((r) => r.kw === nm.toLowerCase())) continue;
+    const atStart = sentStarts.has(m.index);
+    nameCounts[nm] = nameCounts[nm] || { n: 0, mid: 0, idx: m.index };
+    nameCounts[nm].n++; if (!atStart) nameCounts[nm].mid++;
+  }
+  // "named X", "called X", "X the dragon", "the knight, X"
+  const links = [];
+  const linkRes = [
+    /\b(?:[Aa]|[Aa]n|[Tt]he|[Hh]is|[Hh]er|[Tt]heir|[Mm]y|[Oo]ur)\s+(?:\w+\s+){0,2}?(\w+(?:\s\w+)?)\s+(?:named|called)\s+([A-Z][a-z]+)/g,
+    /\b(King|Queen|Princess|Prince|Sir|Lady|Captain|Dr|Doctor|Professor|Detective|Grandma|Grandpa|Granny|Wizard|Witch|Chef|Coach|Officer|Agent|Farmer|Teacher|Nurse|Robot|Dragon|Fairy)\.?\s+([A-Z][a-z]+)/g,
+    /\b([A-Z][a-z]+),?\s+the\s+(?:\w+\s+){0,2}?(\w+)\b/g,
+    /\b(?:the\s+)?(\w+),\s+([A-Z][a-z]+),/g,
+  ];
+  for (let i = 0; i < linkRes.length; i++) {
+    const re = linkRes[i]; let k;
+    while ((k = re.exec(plain))) {
+      let [role, name] = i === 2 ? [k[2], k[1]] : [k[1], k[2]];
+      role = ({ sir: 'knight', lady: 'queen', captain: 'captain', dr: 'doctor', professor: 'professor', coach: 'coach', officer: 'soldier', agent: 'agent', granny: 'grandma', nurse: 'nurse' })[role.toLowerCase()] || role;
+      if (STOP.has(name)) continue;
+      const r = roleIndex.find((x) => x.kw === role.toLowerCase() || x.kw === role.toLowerCase().replace(/s$/, '') || role.toLowerCase().endsWith(' ' + x.kw));
+      if (r) links.push({ name, ch: r.ch });
+    }
+  }
+  for (const [nm, c] of Object.entries(nameCounts)) {
+    if (c.mid === 0 && c.n < 2 && !links.some((l) => l.name === nm)) continue; // probably a sentence-start word
+    const link = links.find((l) => l.name === nm || l.name === nm.split(' ')[0]);
+    if (link) {
+      const re = castMap.get('role:' + link.ch.id);
+      if (re && !re.name) { re.name = nm; re.mentions += c.n; re.firstIdx = Math.min(re.firstIdx, c.idx); castMap.set('name:' + nm, re); continue; }
+      const e = addCast('name:' + nm, { name: nm, charId: link.ch.id, gender: link.ch.gender, terms: new Set() }); e.mentions += c.n; e.firstIdx = Math.min(e.firstIdx, c.idx);
+    } else {
+      const g = FEMALE_NAMES.test(nm.split(' ')[0]) ? 'f' : 'm';
+      const e = addCast('name:' + nm, { name: nm, charId: null, gender: g, terms: new Set() }); e.mentions += c.n; e.firstIdx = Math.min(e.firstIdx, c.idx);
+    }
+  }
+  // first person narrator
+  if ((plain.match(/\b(I|me|my)\b/g) || []).length >= 2) { const e = addCast('narrator', { name: 'Me', charId: null, gender: 'm', terms: new Set(), pron: true }); e.mentions += 3; e.firstIdx = Math.min(e.firstIdx, plain.search(/\bI\b/)); }
+
+  // unique cast entries
+  let cast = [...new Set(castMap.values())].sort((a, b) => a.firstIdx - b.firstIdx).slice(0, 8);
+  const pool = ['man', 'woman', 'boy', 'girl', 'businessman', 'businesswoman', 'farmer', 'doctor', 'teacher', 'scientist', 'chef', 'cowboy', 'grandpa', 'grandma'];
+  const usedIds = new Set(cast.map((c) => c.charId).filter(Boolean));
+  for (const c of cast) {
+    if (!c.charId) {
+      const pick = pool.find((id) => !usedIds.has(id) && (library.find((x) => x.id === id)?.gender || 'n') === c.gender) || pool.find((id) => !usedIds.has(id)) || 'man';
+      c.charId = pick; usedIds.add(pick);
+    }
+    c.id = uid('cast');
+    const lib = library.find((x) => x.id === c.charId) || library[0];
+    c.displayName = c.name || lib.name;
+    c.gender = c.gender || lib.gender;
+  }
+
+  // reference matcher for clauses
+  const refs = [];
+  for (const c of cast) {
+    const terms = new Set([...(c.terms || [])]);
+    if (c.name) { terms.add(c.name.toLowerCase()); terms.add(c.name.split(' ')[0].toLowerCase()); }
+    for (const t of terms) refs.push({ re: new RegExp('\\b' + reEsc(t) + "(?:'s|s)?\\b", 'gi'), cast: c, len: t.length });
+  }
+  refs.sort((a, b) => b.len - a.len);
+  const PRON = /\b(he|she|they|it|i|we|him|her|them|me|us)\b/gi;
+
+  // ---- walk paragraphs / sentences into beats
+  const scenes = []; let cur = null;
+  let lastByGender = { m: null, f: null, n: null }; let lastSubj = null; let lastGroup = null; let lastSpeaker = null; let prevSpeaker = null;
+  let locId = null, time = null, weather = null;
+  const firstLoc = detectLocation(text) || (opts.defaultLocation || 'meadow');
+  const newScene = (why, sent) => {
+    const loc = (sent ? detectLocation(sent, true) : null) || locId || firstLoc;
+    locId = loc;
+    cur = { id: uid('scene'), title: '', bg: { preset: loc, time: time || undefined, weather: weather || undefined }, actorsSeen: [], beats: [], text: [], flashback: false, music: null };
+    scenes.push(cur);
+  };
+  const resolvePron = (p) => {
+    p = p.toLowerCase();
+    if (p === 'he' || p === 'him') return lastByGender.m || lastSubj;
+    if (p === 'she' || p === 'her') return lastByGender.f || lastSubj;
+    if (p === 'it') return lastByGender.n || lastSubj;
+    if (p === 'i' || p === 'me') return cast.find((c) => c.key === 'narrator') || lastSubj;
+    if (p === 'they' || p === 'we' || p === 'them' || p === 'us') return 'ALL';
+    return lastSubj;
+  };
+  const touch = (c) => { if (!c || c === 'ALL') return; lastSubj = c; lastByGender[c.gender || 'n'] = c; if (!cur.actorsSeen.includes(c)) cur.actorsSeen.push(c); };
+
+  paragraphs.forEach((para, pi) => {
+    const sents = sentenceSplit(para);
+    sents.forEach((sent, si) => {
+      const sentLoc = detectLocation(sent.replace(/"[^"]*"/g, ''), true);
+      const tm = TIME_WORDS.find(([re]) => re.test(sent)); const wt = WEATHER_WORDS.find(([re]) => re.test(sent));
+      const isFlash = FLASHBACK.test(sent);
+      const needNew = !cur || (sentLoc && !sameLoc(sentLoc, locId)) || (si === 0 && pi > 0 && cur.beats.length >= 2) || (SCENE_BREAK.test(sent) && cur.beats.length >= 2) || cur.beats.length >= 7 || (isFlash !== cur.flashback && cur.beats.length >= 1);
+      if (tm) time = tm[1];
+      if (wt) weather = wt[1];
+      if (needNew) { if (sentLoc && !sameLoc(sentLoc, locId)) locId = sentLoc; newScene('auto', sentLoc ? '' : sent); }
+      else { if (tm && !cur.beats.length) cur.bg.time = tm[1]; if (wt) cur.bg.weather = wt[1]; }
+      if (tm) cur.bg.time = tm[1];
+      if (wt) cur.bg.weather = wt[1];
+      if (/\bdark\b/i.test(sent) && cur.bg.preset === 'forest') cur.bg.preset = 'darkforest';
+      cur.flashback = cur.flashback || isFlash;
+      // dialogue
+      const quotes = [...sent.matchAll(/"([^"]+)"/g)].map((q) => q[1].trim()).filter(Boolean);
+      const narr = sent.replace(/"[^"]*"/g, ' ').replace(/\s+/g, ' ').trim();
+      if (narr.replace(/[^a-z]/gi, '').length > 3) cur.text.push(narr.replace(/^[,.\s]+/, ''));
+      const suddenly = /\bsuddenly|all of a sudden|out of nowhere|without warning\b/i.test(sent);
+      // clauses
+      const clauses = narr.split(/\s*(?:;|:|,\s*(?:and|then|but|so|while|as)\s+|\s+and then\s+|,?\s+then\s+|\s+and\s+|\s+but\s+|\s+while\s+|\s+as\s+|,\s+(?=(?:he|she|they|it|i|we)\b))\s*/i).filter((c) => c && c.trim());
+      let pending = [];
+      let speakerFromSent = null;
+      for (const clause of clauses) {
+        const mentions = [];
+        for (const r of refs) { r.re.lastIndex = 0; let k; while ((k = r.re.exec(clause))) { if (!mentions.some((x) => k.index < x.end && k.index + k[0].length > x.idx)) mentions.push({ idx: k.index, end: k.index + k[0].length, cast: r.cast }); } }
+        PRON.lastIndex = 0; let k;
+        while ((k = PRON.exec(clause))) { const who = resolvePron(k[1]); if (who) mentions.push({ idx: k.index, end: k.index + k[0].length, cast: who, pron: k[1].toLowerCase() }); }
+        mentions.sort((a, b) => a.idx - b.idx);
+        // verbs
+        const verbs = [];
+        for (const v of VERBS) { v.re.lastIndex = 0; let q; while ((q = v.re.exec(clause))) { if (!verbs.some((x) => q.index < x.end && q.index + q[0].length > x.idx)) verbs.push({ idx: q.index, end: q.index + q[0].length, v, word: q[0] }); } }
+        verbs.sort((a, b) => a.idx - b.idx);
+        const emo = EMOTIONS.find((e) => e.re.test(clause));
+        const fxw = FX_WORDS.filter((f) => f.re.test(clause));
+        if (!verbs.length) {
+          const subjM = mentions.filter((x) => !['him', 'her', 'them', 'me', 'us'].includes(x.pron));
+          if (subjM.length && !emo) { pending.push(...subjM.map((x) => x.cast)); subjM.forEach((x) => touch(x.cast)); continue; }
+          const subj = subjM.length ? subjM[0].cast : pending.length ? pending : lastSubj;
+          if (emo && subj) {
+            const neg = NEGATION.test(clause);
+            for (const s of asList(subj, cur)) { touch(s); if (!neg) cur.beats.push({ who: s, motion: emo.motion || 'idle', expr: emo.expr, fx: emo.fx, sudden: suddenly }); }
+          }
+          if (fxw.length) cur.beats.push({ who: subj && subj !== 'ALL' && !Array.isArray(subj) ? subj : null, motion: null, fxList: fxw, sudden: suddenly });
+          continue;
+        }
+        verbs.forEach((vb, vi) => {
+          const before = mentions.filter((x) => x.idx < vb.idx && (vi === 0 || x.idx > verbs[vi - 1].idx) && !['him', 'her', 'them', 'me', 'us'].includes(x.pron));
+          let subj = before.length ? before[before.length - 1].cast : (vi === 0 && pending.length ? null : lastSubj);
+          let group = vi === 0 && pending.length ? [...pending, ...(before.length ? [before[before.length - 1].cast] : [])] : null;
+          if (!before.length && !group && lastGroup) group = lastGroup;
+          if (subj === 'ALL') { group = 'ALL'; subj = null; }
+          if (vi === 0) lastGroup = group || null;
+          const after = mentions.filter((x) => x.idx > vb.end && (vi === verbs.length - 1 || x.idx < verbs[vi + 1].idx));
+          const target = after.length ? after[0].cast : null;
+          const pre = clause.slice(Math.max(0, vb.idx - 26), vb.idx);
+          const neg = NEGATION.test(pre);
+          if (neg) return;
+          let motion = vb.v.motion;
+          let fxList = [...fxw];
+          if (motion === 'look' && (suddenly || /\b(hear|heard|hears|noise|sound)\b/i.test(vb.word + clause))) motion = 'surprised';
+          if (motion === 'breath') { motion = 'roar'; fxList = [{ fx: 'fireball' }]; }
+          if (motion === 'smile') motion = 'idle';
+          if (motion === 'eat') motion = 'pickup';
+          if (motion === 'talk' || motion === 'shout') speakerFromSent = subj || (group && group !== 'ALL' ? group[0] : null);
+          const whoList = group ? asList(group, cur) : [subj].filter(Boolean);
+          if (!whoList.length) return;
+          whoList.forEach((w, wi) => {
+            touch(w);
+            const beat = { who: w, motion, target: target && target !== 'ALL' ? target : null, expr: emo && !NEGATION.test(clause) ? emo.expr : (motion === 'smile' ? 'happy' : null), fxList: wi === 0 ? fxList : [], word: vb.word, clause, sudden: suddenly && vi === 0, parallel: wi > 0, dir: /\baway\b/i.test(clause) ? -1 : 0, sayQuote: null };
+            if (emo && emo.fx && wi === 0) beat.fxList.push({ fx: emo.fx });
+            cur.beats.push(beat);
+          });
+          if (target && target !== 'ALL') { if (!cur.actorsSeen.includes(target)) cur.actorsSeen.push(target); }
+          if (motion === 'enter' && target == null) { /* entrance */ }
+        });
+        pending = [];
+      }
+      // attach quotes as dialogue beats
+      if (quotes.length) {
+        let speaker = speakerFromSent;
+        if (!speaker) {
+          const mm = [];
+          for (const r of refs) { r.re.lastIndex = 0; let k; if ((k = r.re.exec(narr))) mm.push({ idx: k.index, cast: r.cast }); }
+          mm.sort((a, b) => a.idx - b.idx);
+          if (mm.length) speaker = mm[0].cast;
+        }
+        if (!speaker || speaker === 'ALL') {
+          const seen = cur.actorsSeen.length ? cur.actorsSeen : cast;
+          speaker = seen.find((c) => c !== lastSpeaker) || lastSpeaker || seen[0] || null;
+        }
+        if (Array.isArray(speaker)) speaker = speaker[0];
+        if (speaker) {
+          touch(speaker);
+          // replace a bare talk beat from this sentence with the quote
+          const talkBeat = [...cur.beats].reverse().find((b) => b.who === speaker && (b.motion === 'talk' || b.motion === 'shout') && !b.sayQuote);
+          quotes.forEach((q, i) => {
+            const shout = /!\s*$/.test(q) && /\b(stop|back|no|help|run|watch out|look out|get|go|now|never|leave|attack|charge|halt|hey|wait)\b/i.test(q);
+            if (i === 0 && talkBeat) { talkBeat.sayQuote = q; if (shout) talkBeat.motion = 'shout'; else talkBeat.motion = 'talk'; }
+            else cur.beats.push({ who: speaker, motion: shout ? 'shout' : 'talk', sayQuote: q, expr: /\?\s*$/.test(q) ? 'thinking' : null });
+          });
+          prevSpeaker = lastSpeaker; lastSpeaker = speaker;
+        }
+      }
+    });
+  });
+
+  if (!scenes.length) newScene('empty', text);
+  // drop empty scenes (no beats & no text)
+  let built = scenes.filter((s) => s.beats.length || s.text.length);
+  if (!built.length) built = [scenes[0]];
+  const carry = { loc: null, pos: new Map() };
+  const outScenes = built.map((s, i) => layoutScene(s, cast, i, opts, carry));
+  // music mood
+  // title & end cards
+  const finalTitle = title || opts.fallbackTitle || makeTitle(cast, outScenes);
+  if (opts.titleCard !== false) {
+    const first = outScenes[0];
+    outScenes.unshift({ id: uid('scene'), title: 'Title', dur: 3.2, bg: { ...first.bg }, actors: [], clips: [], fx: [{ id: uid('fx'), type: 'sparkle', start: 0.4, dur: 1.8, x: 0.5, y: 0.45, s: 1.4 }], cams: [{ id: uid('cam'), shot: 'zoom-in', start: 0, dur: 3.2, ease: 0 }], props: [], transition: 'fade', filter: 'none', music: first.music, caption: '', titleCard: { text: finalTitle, sub: opts.byline || '' } });
+    const last = outScenes[outScenes.length - 1];
+    outScenes.push({ id: uid('scene'), title: 'The End', dur: 3, bg: { ...last.bg }, actors: [], clips: [], fx: [], cams: [{ id: uid('cam'), shot: 'zoom-out', start: 0, dur: 3, ease: 0 }], props: [], transition: 'crossfade', filter: 'none', music: last.music, caption: '', titleCard: { text: 'The End', sub: '' } });
+  }
+  const outCast = cast.map((c) => {
+    const lib = library.find((x) => x.id === c.charId) || library[0];
+    const data = clone(lib); data.name = c.displayName; data.preset = false;
+    return { id: c.id, name: c.displayName, charId: c.charId, role: c.role || '', data, mentions: c.mentions };
+  });
+  return {
+    title: finalTitle, cast: outCast, scenes: outScenes,
+    report: {
+      characters: outCast.map((c) => ({ name: c.name, role: c.role, charId: c.charId, mentions: c.mentions })),
+      locations: [...new Set(outScenes.map((s) => s.bg.preset))],
+      beats: built.reduce((a, s) => a + s.beats.length, 0),
+      dialogue: built.reduce((a, s) => a + s.beats.filter((b) => b.sayQuote).length, 0),
+      scenes: outScenes.length,
+    },
+  };
+}
+
+function asList(subj, scene) {
+  if (subj === 'ALL') return scene.actorsSeen.length ? [...scene.actorsSeen] : [];
+  if (Array.isArray(subj)) return subj.flatMap((s) => (s === 'ALL' ? scene.actorsSeen : [s])).filter((v, i, a) => v && a.indexOf(v) === i);
+  return subj ? [subj] : [];
+}
+
+const PREP = '(?:in|into|at|to|through|across|inside|onto|toward|towards|reached|entered|arrived at|visited|near|around|on|in the middle of|deep in|outside)\\s+(?:a|an|the|their|his|her|my|our)?\\s*(?:[a-z]+\\s+){0,2}';
+export function detectLocation(sent, strict = false) {
+  const s = sent.toLowerCase();
+  let best = null, bestLen = 0;
+  for (const l of LOCATIONS) for (const k of l.kw) { if (k.length > bestLen && new RegExp((strict ? PREP : '\\b') + reEsc(k) + '\\b').test(s)) { best = l.id; bestLen = k.length; } }
+  return best;
+}
+const FAMILY = { darkforest: 'forest', park: 'meadow', throne: 'castle' };
+const sameLoc = (a, b) => a === b || (FAMILY[a] || a) === (FAMILY[b] || b);
+
+function makeTitle(cast, scenes) {
+  const names = cast.slice(0, 2).map((c) => c.displayName || c.name);
+  if (names.length === 2) return `${names[0]} & ${names[1]}`;
+  if (names.length === 1) return `The Tale of ${names[0]}`;
+  return 'My Animated Story';
+}
+
+const SLOTS = { 1: [0.5], 2: [0.32, 0.68], 3: [0.22, 0.5, 0.78], 4: [0.16, 0.39, 0.61, 0.84], 5: [0.12, 0.31, 0.5, 0.69, 0.88], 6: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9] };
+
+function layoutScene(s, cast, index, opts, carry) {
+  const seen = s.actorsSeen.filter((c) => c && c !== 'ALL').slice(0, 6);
+  const slots = SLOTS[Math.max(1, seen.length)] || SLOTS[6];
+  const cont = carry && carry.loc && sameLoc(carry.loc, s.bg.preset);
+  const actors = seen.map((c, i) => ({ id: uid('actor'), castId: c.id, x: slots[i], facing: slots[i] <= 0.5 ? 1 : -1, scale: c.charId === 'dragon' ? 1.15 : 1, layer: i, expr: 'neutral' }));
+  if (cont) {
+    const taken = [];
+    actors.forEach((a) => { const p = carry.pos.get(a.castId); if (p && p.x > 0.02 && p.x < 0.98) { a.x = p.x; a.facing = p.facing; a.kept = true; taken.push(p.x); } });
+    actors.filter((a) => !a.kept).forEach((a) => {
+      const free = [0.15, 0.32, 0.5, 0.68, 0.85].sort((u, v) => Math.min(...taken.map((t) => Math.abs(t - v)), 9) - Math.min(...taken.map((t) => Math.abs(t - u)), 9));
+      a.x = free[0]; taken.push(a.x);
+    });
+    actors.filter((a) => !a.kept).forEach((a) => { const others = actors.filter((o) => o !== a); if (others.length) { const avg = others.reduce((m, o) => m + o.x, 0) / others.length; a.facing = avg >= a.x ? 1 : -1; } });
+    actors.forEach((a) => delete a.kept);
+  }
+  const actorOf = (c) => actors[seen.indexOf(c)];
+  const clips = [], fx = [], cams = [];
+  const pos = {}; actors.forEach((a) => (pos[a.id] = a.x));
+  const face = {}; actors.forEach((a) => (face[a.id] = a.facing));
+  const entered = new Set();
+  // entrances: first beat is enter, or first appears after the second beat
+  const firstBeatIdx = new Map();
+  const firstTargetIdx = new Map();
+  s.beats.forEach((b, i) => { if (b.who && b.who !== 'ALL' && !firstBeatIdx.has(b.who)) firstBeatIdx.set(b.who, i); if (b.target && !firstTargetIdx.has(b.target)) firstTargetIdx.set(b.target, i); });
+  for (const a of actors) {
+    const c = seen[actors.indexOf(a)]; const fi = firstBeatIdx.get(c);
+    const fb = fi != null ? s.beats[fi] : null;
+    const ti = firstTargetIdx.get(c);
+    if (fb && (fb.motion === 'enter' || (fi >= 3 && (ti == null || ti >= fi) && !['look', 'surprised'].includes(fb.motion)))) { a.enter = true; a.startX = a.x; a.x = a.x <= 0.5 ? -0.18 : 1.18; a.facing = a.x < 0 ? 1 : -1; pos[a.id] = a.x; face[a.id] = a.facing; }
+  }
+  let t = 0.5; let shot = null; let dialogRun = 0; let lastSpeakerActor = null;
+  const lib = opts.characters || CHARACTERS;
+  const flies = (c) => { const ch = lib.find((x) => x.id === c.charId); return ch && (ch.species === 'dragon' || ch.wings); };
+  const addCam = (shotId, target, dur = 2) => { if (shot === shotId + (target || '')) return; shot = shotId + (target || ''); cams.push({ id: uid('cam'), shot: shotId, target: target || null, start: Math.max(0, t - 0.05), dur }); };
+  let prevT = t;
+  for (const b of s.beats) {
+    if (!b.who) { // pure effect beat
+      for (const f of b.fxList || []) fx.push({ id: uid('fx'), type: f.fx, start: t, dur: fxDur(f.fx), x: 0.5, y: 0.7, s: 1 });
+      if ((b.fxList || []).some((f) => f.shake)) cams.push({ id: uid('cam'), shot: 'shake', start: t, dur: 0.8 });
+      t += 1; continue;
+    }
+    const a = actorOf(b.who); if (!a) continue;
+    const start = b.parallel ? prevT : t;
+    let motion = b.motion || 'idle';
+    let dur = MOTION_DUR[motion] || 1.6;
+    const clip = { id: uid('clip'), actorId: a.id, motion, start, dur, expr: b.expr || null };
+    // entrance handling
+    if (a.enter && !entered.has(a.id)) {
+      entered.add(a.id);
+      const ent = { id: uid('clip'), actorId: a.id, motion: flies(b.who) ? 'fly' : motion === 'run' ? 'run' : 'walk', start, dur: 2, toX: a.startX, expr: null };
+      clips.push(ent); pos[a.id] = a.startX; face[a.id] = a.startX > a.x ? 1 : -1;
+      addCam('wide', null, 2);
+      if (motion === 'enter' || motion === 'walk' || motion === 'run' || motion === 'fly') { t = Math.max(t, start + 2); prevT = start; dur = 0; }
+      else { clip.start = start + 2; }
+      if (flies(b.who)) cams.push({ id: uid('cam'), shot: 'shake', start: start + 1.8, dur: 0.6 });
+      if (dur === 0) { if (b.sudden) fx.push({ id: uid('fx'), type: 'exclaim', start: start, dur: 1, actorId: (actors.find((x) => x !== a) || a).id }); continue; }
+    }
+    // movement
+    if (motion === 'enter') { motion = 'idle'; clip.motion = 'wave'; clip.dur = dur = 1.2; }
+    if (motion === 'walk' || motion === 'run' || motion === 'sneak' || motion === 'fly' || motion === 'swim') {
+      let to;
+      const tgt = b.target && actorOf(b.target);
+      if (tgt && tgt !== a) { const side = pos[tgt.id] > pos[a.id] ? -1 : 1; to = clamp(pos[tgt.id] + side * 0.17, 0.08, 0.92); }
+      else { const d = (b.dir || face[a.id] || 1) * (motion === 'run' ? 0.32 : 0.24); to = pos[a.id] + d; if (to < 0.1 || to > 0.9) to = pos[a.id] - d; to = clamp(to, 0.1, 0.9); }
+      if (Math.abs(to - pos[a.id]) > 0.03) { clip.toX = Math.round(to * 1000) / 1000; face[a.id] = to > pos[a.id] ? 1 : -1; pos[a.id] = to; }
+      if (motion === 'fly') cams.push({ id: uid('cam'), shot: 'follow', target: a.id, start: clip.start, dur });
+    } else if (motion === 'exit') {
+      const to = pos[a.id] < 0.5 ? -0.22 : 1.22; clip.motion = flies(b.who) ? 'fly' : /run|fled|flee|escape/i.test(b.word || '') ? 'run' : 'walk'; clip.toX = to; dur = clip.dur = 2.2; pos[a.id] = to;
+    } else if (b.target) {
+      const tg = actorOf(b.target);
+      if (tg && tg !== a && tg.enter && !entered.has(tg.id)) {
+        // the thing being looked at will arrive on the side the looker faces
+        const room = face[a.id] > 0 ? 0.9 - pos[a.id] : pos[a.id] - 0.1;
+        const dist = Math.min(0.42, Math.max(0.2, room));
+        tg.startX = clamp(pos[a.id] + face[a.id] * dist, 0.1, 0.9); tg.x = face[a.id] > 0 ? 1.18 : -0.18; tg.facing = -face[a.id]; pos[tg.id] = tg.x;
+      }
+      if (tg && tg !== a) { const want = pos[tg.id] > pos[a.id] ? 1 : -1; if (want !== face[a.id]) { clip.facing = want; face[a.id] = want; } }
+      if (['punch', 'kick', 'slash', 'hug', 'push'].includes(motion) && tg && tg !== a && Math.abs(pos[tg.id] - pos[a.id]) > 0.2) {
+        // close the distance first
+        const side = pos[tg.id] > pos[a.id] ? -1 : 1; const to = clamp(pos[tg.id] + side * 0.13, 0.06, 0.94);
+        clips.push({ id: uid('clip'), actorId: a.id, motion: motion === 'hug' ? 'walk' : 'run', start, dur: 1.1, toX: to, expr: b.expr });
+        pos[a.id] = to; clip.start = start + 1.1;
+      }
+      if (['punch', 'kick', 'slash'].includes(motion) && tg && tg !== a) {
+        clips.push({ id: uid('clip'), actorId: tg.id, motion: motion === 'slash' ? 'block' : 'scared', start: clip.start + 0.3, dur: Math.max(1, dur - 0.3), expr: 'scared' });
+      }
+    }
+    if (motion === 'talk' || motion === 'shout') {
+      const words = (b.sayQuote || '').split(/\s+/).filter(Boolean).length;
+      dur = clip.dur = b.sayQuote ? clamp(words / 2.6 + 0.9, 1.6, 7) : 1.4;
+      if (b.sayQuote) clip.say = b.sayQuote;
+      dialogRun++;
+      if (dialogRun >= 2 || (lastSpeakerActor && lastSpeakerActor !== a)) addCam(actors.length > 1 ? 'medium' : 'close', a.id, dur);
+      lastSpeakerActor = a;
+    } else if (!b.parallel) {
+      if (dialogRun >= 2 || ['walk', 'run', 'exit', 'fly', 'enter'].includes(motion)) addCam('wide', null, dur);
+      dialogRun = 0;
+    }
+    if (motion === 'roar') { cams.push({ id: uid('cam'), shot: 'shake', start: clip.start + 0.4, dur: 1.2 }); addCam('close', a.id, dur); }
+    if (motion === 'cry' || (motion === 'idle' && b.expr === 'sad')) addCam('close', a.id, dur);
+    if (motion === 'look' || motion === 'idle') { clip.motion = 'idle'; }
+    if (motion === 'turn') face[a.id] = -face[a.id];
+    if (motion === 'surprised' || b.sudden) { fx.push({ id: uid('fx'), type: 'exclaim', start: clip.start, dur: 1, actorId: a.id }); if (b.sudden) cams.push({ id: uid('cam'), shot: 'shake', start: clip.start, dur: 0.4 }); }
+    if (motion === 'cast') fx.push({ id: uid('fx'), type: 'sparkle', start: clip.start + 0.6, dur: 1.4, actorId: a.id });
+    if (motion === 'sleep') fx.push({ id: uid('fx'), type: 'zzz', start: clip.start + 1, dur: 3, actorId: a.id });
+    if (motion === 'fall') fx.push({ id: uid('fx'), type: 'dizzy', start: clip.start + 1, dur: 2, actorId: a.id });
+    for (const f of b.fxList || []) {
+      fx.push({ id: uid('fx'), type: f.fx, start: clip.start + (f.fx === 'fireball' ? 0.5 : 0.2), dur: fxDur(f.fx), actorId: ['explosion', 'lightning', 'confetti', 'rainbow'].includes(f.fx) ? null : a.id, x: 0.5, y: f.fx === 'rainbow' ? 0.75 : 0.7, s: 1 });
+      if (f.shake) cams.push({ id: uid('cam'), shot: 'shake', start: clip.start + 0.2, dur: 0.9 });
+    }
+    clips.push(clip);
+    prevT = clip.start;
+    if (!b.parallel) t = clip.start + dur + 0.15;
+  }
+  if (carry) { carry.loc = s.bg.preset; carry.pos = new Map(actors.map((a) => [a.castId, { x: pos[a.id], facing: face[a.id] }])); }
+  const music = moodFor(s);
+  const caption = s.text.join(' ').slice(0, 220);
+  const scene = {
+    id: s.id, title: sceneTitle(s, index), bg: { preset: s.bg.preset || 'meadow', time: s.bg.time || null, weather: s.bg.weather || null },
+    actors: actors.map(({ startX, enter, ...a }) => a), clips, fx, cams, props: defaultProps(s.bg.preset), transition: index === 0 ? 'fade' : ['fade', 'crossfade', 'wipe', 'iris'][index % 4], filter: s.flashback ? 'flashback' : 'none', music, caption, dur: 0,
+  };
+  scene.dur = autoDuration(scene);
+  return scene;
+}
+
+function fxDur(type) { return { explosion: 1.2, lightning: 0.9, fire: 3, fireball: 1.6, smoke: 1.5, sparkle: 1.6, hearts: 2, confetti: 3, notes: 2.5, question: 1.4, exclaim: 1, dizzy: 2, zzz: 3, rainbow: 3 }[type] || 1.5; }
+
+function moodFor(s) {
+  const all = s.text.join(' ').toLowerCase() + ' ' + s.beats.map((b) => b.motion).join(' ');
+  if (/\b(roar|punch|slash|kick|fight|battle|attack|dragon|explosion|chase|run)\b/.test(all)) return 'epic';
+  if (/\b(scared|dark|haunted|ghost|creep|sneak|noise|night|mystery|strange)\b/.test(all)) return 'mystery';
+  if (/\b(cry|sad|tears|lonely|goodbye|lost)\b/.test(all)) return 'sad';
+  if (/\b(dance|party|cheer|happy|laugh|celebrate|fun|play)\b/.test(all)) return 'happy';
+  if (/\b(sleep|bed|calm|quiet|gentle|dream|moon)\b/.test(all)) return 'calm';
+  return 'adventure';
+}
+function sceneTitle(s, i) {
+  const first = (s.text[0] || '').replace(/^(suddenly|then|later|meanwhile|finally),?\s*/i, '');
+  const t = first.split(/[,.!?;]/)[0].trim();
+  return t ? (t.length > 42 ? t.slice(0, 40) + '…' : t) : `Scene ${i + 1}`;
+}
+function defaultProps(preset) {
+  const P = (type, x, s = 1, front = false) => ({ id: uid('prop'), type, x, y: 0.84, s, front, flip: false });
+  switch (preset) {
+    case 'forest': case 'darkforest': return [P('tree', 0.06, 1.2), P('bush', 0.94, 1.1, true), P('rock', 0.85, 0.7)];
+    case 'meadow': return [P('flowers', 0.15, 1), P('flowers', 0.8, 1.2), P('tree', 0.95, 1)];
+    case 'park': return [P('bench', 0.82, 1), P('lamp', 0.05, 1), P('bush', 0.25, 0.8)];
+    case 'village': return [P('fence', 0.1, 0.9), P('sign', 0.88, 1)];
+    case 'city': return [P('lamp', 0.12, 1), P('car', 0.86, 0.8)];
+    case 'beach': return [P('rock', 0.9, 0.6)];
+    case 'farm': return [P('fence', 0.12, 1), P('crate', 0.9, 0.8)];
+    case 'space': return [P('rocket', 0.88, 0.9)];
+    case 'cave': return [P('chest', 0.86, 1), P('rock', 0.1, 1)];
+    case 'desert': return [P('rock', 0.1, 0.8)];
+    case 'snow': return [P('pine', 0.06, 0.8)];
+    default: return [];
+  }
+}
+
+// Highlight spans for the "What the studio understood" panel
+export function highlights(raw, parsed) {
+  const text = normalize(raw);
+  const spans = [];
+  const push = (re, kind) => { re.lastIndex = 0; let m; while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; } spans.push({ s: m.index, e: m.index + m[0].length, kind }); } };
+  push(/"[^"]*"/g, 'dialogue');
+  for (const c of parsed.cast) { const terms = [c.name, c.name.split(' ')[0], c.role].filter(Boolean); for (const t of terms) push(new RegExp('\\b' + reEsc(t) + "(?:'s)?\\b", 'gi'), 'char'); }
+  for (const l of LOCATIONS) for (const k of l.kw) push(new RegExp('\\b' + reEsc(k) + '\\b', 'gi'), 'loc');
+  for (const v of VERBS) push(new RegExp(v.re.source, 'gi'), 'action');
+  for (const e of EMOTIONS) push(new RegExp(e.re.source, 'gi'), 'emotion');
+  for (const f of FX_WORDS) push(new RegExp(f.re.source, 'gi'), 'fx');
+  spans.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+  const out = []; let end = -1;
+  for (const s of spans) { if (s.s >= end) { out.push(s); end = s.e; } else if (s.kind !== 'dialogue' && out.length && out[out.length - 1].kind === 'dialogue') { /* inside dialogue: skip */ } }
+  return { text, spans: out };
+}
