@@ -16,6 +16,9 @@ export const SHOTS = [
   { id: 'extreme', name: 'Extreme close-up', icon: '👁️' }, { id: 'zoom-in', name: 'Slow zoom in', icon: '🔍' }, { id: 'zoom-out', name: 'Slow zoom out', icon: '🔭' },
   { id: 'pan-left', name: 'Pan left', icon: '⬅️' }, { id: 'pan-right', name: 'Pan right', icon: '➡️' }, { id: 'follow', name: 'Follow character', icon: '🎥' },
   { id: 'shake', name: 'Camera shake', icon: '💥' }, { id: 'low', name: 'Low dramatic angle', icon: '⤴️' },
+  { id: 'establish', name: 'Establishing drift', icon: '🌄' }, { id: 'two-shot', name: 'Two-shot', icon: '👥' }, { id: 'ots', name: 'Over the shoulder', icon: '🗣️' },
+  { id: 'dolly-in', name: 'Dolly push-in', icon: '🎯' }, { id: 'crane', name: 'Crane down', icon: '🏗️' }, { id: 'dutch', name: 'Dutch angle', icon: '📐' },
+  { id: 'arc', name: 'Arc around', icon: '🌀' }, { id: 'reaction', name: 'Reaction close-up', icon: '😮' },
 ];
 export const TR = 0.6;
 const HIT_MOTIONS = { punch: 0.42, kick: 0.45, slash: 0.4, fall: 0.55, block: 0.3, push: 0.5, roar: 0.3, cast: 0.55, land: 0.1 };
@@ -49,7 +52,7 @@ export function autoDuration(sc) {
   for (const c of sc.cams || []) end = Math.max(end, c.start + c.dur);
   for (const n of sc.narration || []) end = Math.max(end, n.start + n.dur);
   if (sc.titleCard) end = Math.max(end, 3);
-  return Math.round((end + 0.8) * 10) / 10;
+  return Math.round((end + 0.45) * 10) / 10;
 }
 export function totalDuration(project) { return project.scenes.reduce((a, s) => a + sceneDuration(s), 0); }
 export function locate(project, gt) {
@@ -116,13 +119,33 @@ function framing(shot, scene, t, c, states, W, H, project) {
   const gy = H * GROUND;
   const tgt = c && c.target ? states.find((s) => s.actor.id === c.target) : states[0];
   const ax = tgt ? tgt.st.x * W : W / 2;
-  const hScale = tgt ? (tgt.actor.scale || 1) * (tgt.ch?.rig?.height || 1) : 1;
+  const hScale = tgt ? (tgt.actor.scale || 1) * (tgt.ch?.rig?.height || 1) * spriteBoost(tgt.ch) : 1;
   const headY = gy - 205 * hScale + (tgt ? Math.min(0, tgt.st.pose.hipY || 0) * hScale : 0);
   const p = c ? clamp((t - c.start) / c.dur, 0, 1) : 0;
+  // look-room: the subject sits a little off-centre with space in the direction they face (rule of thirds)
+  const face = tgt ? Math.sign(tgt.st.facing) || 1 : 0;
+  const room = (z) => face * (W / z) * 0.1;
+  const others = tgt ? states.filter((s) => s !== tgt) : [];
+  const near = others.length ? others.reduce((a, b) => (Math.abs(b.st.x - tgt.st.x) < Math.abs(a.st.x - tgt.st.x) ? b : a)) : null;
   switch (shot) {
-    case 'medium': return { x: ax, y: gy - 150 * hScale, zoom: 1.6 };
-    case 'close': return { x: ax, y: headY + 10, zoom: 2.4 };
+    case 'medium': return { x: ax + room(1.6), y: gy - 150 * hScale, zoom: 1.6 };
+    case 'close': return { x: ax + room(2.4), y: headY + 10, zoom: 2.4 };
     case 'extreme': return { x: ax + (tgt ? tgt.st.facing * 10 : 0), y: headY, zoom: 3.6 };
+    case 'reaction': return { x: ax + room(2.7) * 0.6, y: headY + 6, zoom: lerp(2.5, 2.8, ease.out(p)) };
+    case 'establish': return { x: lerp(W * 0.46, W * 0.54, ease.inOut(p)), y: lerp(H * 0.48, H * 0.52, p), zoom: lerp(1.0, 1.12, ease.inOut(p)) };
+    case 'two-shot': {
+      if (!near) return { x: ax, y: gy - 150 * hScale, zoom: 1.5 };
+      const bx = near.st.x * W; const span = Math.abs(bx - ax) + 260 * hScale; const z = clamp(W / span, 1.05, 1.9);
+      return { x: (ax + bx) / 2, y: gy - 140 * hScale, zoom: z * (1 + 0.04 * ease.inOut(p)) };
+    }
+    case 'ots': {
+      if (!near) return { x: ax + room(1.9), y: headY + 40, zoom: 1.9 };
+      const bx = near.st.x * W; return { x: lerp(ax, bx, 0.32), y: headY + 46, zoom: 1.85 + 0.06 * ease.inOut(p) };
+    }
+    case 'dolly-in': return { x: lerp(ax + room(1.3), ax + room(2.2), ease.inOut(p)), y: lerp(gy - 150 * hScale, headY + 20, ease.inOut(p)), zoom: lerp(1.3, 2.2, ease.inOut(p)) };
+    case 'crane': return { x: ax, y: lerp(H * 0.3, gy - 150 * hScale, ease.inOut(p)), zoom: lerp(1.15, 1.55, ease.inOut(p)) };
+    case 'dutch': return { x: ax + room(1.7), y: gy - 160 * hScale, zoom: 1.7, roll: -0.11 };
+    case 'arc': return { x: ax + Math.sin((p - 0.5) * 2.4) * 90, y: gy - 150 * hScale, zoom: 1.55 + Math.cos((p - 0.5) * 2.4) * 0.08, roll: Math.sin((p - 0.5) * 2.4) * 0.025 };
     case 'zoom-in': return { x: lerp(W / 2, ax, ease.inOut(p)), y: lerp(H / 2, gy - 150 * hScale, ease.inOut(p)), zoom: lerp(1, 1.7, ease.inOut(p)) };
     case 'zoom-out': return { x: lerp(ax, W / 2, ease.inOut(p)), y: lerp(gy - 150 * hScale, H / 2, ease.inOut(p)), zoom: lerp(1.8, 1, ease.inOut(p)) };
     case 'pan-left': return { x: lerp(W * 0.68, W * 0.32, ease.inOut(p)), y: H * 0.55, zoom: 1.35 };
@@ -142,7 +165,7 @@ export function evalCamera(scene, t, states, W, H, project) {
   if (cur && t - cur.start < ez && cur.cut !== true) {
     const pf = prev ? framing(prev.shot, scene, cur.start, prev, states, W, H, project) : framing(scene.shot || 'wide', scene, 0, null, states, W, H, project);
     const k = ease.inOut((t - cur.start) / ez);
-    f = { x: lerp(pf.x, f.x, k), y: lerp(pf.y, f.y, k), zoom: lerp(pf.zoom, f.zoom, k) };
+    f = { x: lerp(pf.x, f.x, k), y: lerp(pf.y, f.y, k), zoom: lerp(pf.zoom, f.zoom, k), roll: lerp(pf.roll || 0, f.roll || 0, k) };
   }
   // clamp inside world
   const z = Math.max(1, f.zoom);
@@ -161,6 +184,11 @@ export function evalCamera(scene, t, states, W, H, project) {
     const k = feel === 'handheld' ? 1 : 0.45; const I = 0.6 + (scene.intensity || 0.3) * 0.8;
     f.x += (Math.sin(t * 0.9) * 5 + Math.sin(t * 2.3 + 1) * 2.2) * k * I; f.y += (Math.cos(t * 0.7) * 3.2 + Math.sin(t * 1.9) * 1.4) * k * I;
     const held = cur ? t - cur.start : t; f.zoom *= 1 + Math.min(0.06, held * 0.006) * k;
+  } else if (!S.camStatic) {
+    // a camera that never fully stops: slow push on held shots plus a breath of drift keeps the frame alive
+    const held = cur ? t - cur.start : t;
+    f.zoom *= 1 + Math.min(0.045, held * 0.0085);
+    f.x += Math.sin(t * 0.5 + 1.3) * 3.2; f.y += Math.sin(t * 0.37) * 1.8;
   }
   return f;
 }
@@ -233,7 +261,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
   for (const s of sorted) {
     const sc = actorScale(project, s);
     const x = s.st.x * W, lift = Math.min(0, s.st.pose.hipY || 0);
-    if (s.ch.species === 'ghost') continue;
+    if (s.ch.species === 'ghost' || s.ch.sprite?.meta?.bust) continue;
     const night = time === 'night';
     ctx.fillStyle = rgba('#000000', (night ? 0.28 : 0.2) * clamp(1 + lift / 200, 0.3, 1)); ctx.beginPath(); ctx.ellipse(x + (night ? 0 : 10 * sc), gy + 4, 48 * sc * clamp(1 + lift / 300, 0.5, 1) * (s.ch.species === 'dragon' ? 1.8 : 1), 9 * sc, 0, 0, 7); ctx.fill();
   }
@@ -257,7 +285,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
     }
     lctx.save(); lctx.translate(x, gy + (s.actor.y || 0)); lctx.scale(sc * s.st.facing, sc);
     if (s.ch.species === 'ghost') lctx.translate(0, -30 + Math.sin(t * 2) * 8);
-    drawCharacter(lctx, s.ch, s.st.pose, { t: ta + (s.actor.x || 0) * 10, expr: s.st.expr, talking: s.st.talking, itemOut: s.st.armed, style, mouth: s.st.mouth, squash, motion: s.st.clip ? s.st.clip.motion : null });
+    drawCharacter(lctx, s.ch, s.st.pose, { t: (s.ch.sprite ? t : ta) + (s.actor.x || 0) * 10, expr: s.st.expr, talking: s.st.talking, itemOut: s.st.armed, style, mouth: s.st.mouth, squash, motion: s.st.clip ? s.st.clip.motion : null, bottom: (H - gy - (s.actor.y || 0)) / sc + 4, voiceAmp: o.voiceAmp ? o.voiceAmp(s.actor.id) : null });
     lctx.restore();
     if (S.dust) for (const c of s.st.clip ? [s.st.clip] : []) if ((c.motion === 'run' || c.motion === 'jump') && t - c.start < 0.5) drawEffect(ctx, 'dust', (t - c.start) / 0.5, t - c.start, x - (Math.sign(s.st.facing) || 1) * 30 * sc, gy, sc * 0.8, 1);
   }
@@ -277,7 +305,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
     if (f.actorId) {
       const s = states.find((s) => s.actor.id === f.actorId);
       if (s) {
-        const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1); dir = Math.sign(s.st.facing) || 1;
+        const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1) * spriteBoost(s.ch); dir = Math.sign(s.st.facing) || 1;
         const lift = (s.st.pose.hipY || 0) * sc;
         fx = s.st.x * W; fy = gy - 210 * sc + lift;
         if (f.type === 'fireball') { fx += dir * 70 * sc; fy += 30 * sc; }
@@ -306,7 +334,7 @@ export function renderScene(ctx, project, scene, t, o = {}) {
   grade(ctx, W, H, scene.filter, style, t, S, hits);
   // speech bubbles (screen space)
   if (o.bubbles !== false) for (const s of states) if (s.st.say) {
-    const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1);
+    const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1) * spriteBoost(s.ch);
     const wx = s.st.x * W, wy = gy - 250 * sc + Math.min(0, s.st.pose.hipY || 0) * sc;
     const sx = (wx - cam.x) * cam.zoom + W / 2, sy = (wy - cam.y) * cam.zoom + H / 2;
     const clip = s.st.clip; const p = clip ? (t - clip.start) / clip.dur : 1;
@@ -326,7 +354,9 @@ export function renderScene(ctx, project, scene, t, o = {}) {
   return { cam, states, W, H };
 }
 
-function actorScale(project, s) { return (s.actor.scale || 1) * (s.ch.rig?.height || 1) * (project.aspect === '9:16' ? 0.9 : 1); }
+// the painted cast reads at a cinematic size (bust portraits are framed separately)
+const spriteBoost = (ch) => (ch && ch.sprite && !(ch.sprite.meta && ch.sprite.meta.bust) ? 1.16 : 1);
+function actorScale(project, s) { return (s.actor.scale || 1) * (s.ch.rig?.height || 1) * spriteBoost(s.ch) * (project.aspect === '9:16' ? 0.9 : 1); }
 function speedStreaks(ctx, x, y, dir, t, style) {
   const R = seeded(Math.floor(t * 12));
   ctx.save(); ctx.globalAlpha = 0.55; ctx.strokeStyle = style === 'neon' ? '#7af7ff' : style === 'comic' ? '#111' : '#ffffff'; ctx.lineCap = 'round';
@@ -640,7 +670,7 @@ export function hitTest(project, scene, t, sx, sy, custom) {
   const gy = H * GROUND;
   const hits = [];
   for (const s of states) {
-    const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1);
+    const sc = (s.actor.scale || 1) * (s.ch.rig?.height || 1) * spriteBoost(s.ch);
     const x = s.st.x * W; const lift = Math.min(0, s.st.pose.hipY || 0) * sc;
     if (Math.abs(w.x - x) < 65 * sc && w.y < gy + 10 && w.y > gy - 270 * sc + lift) hits.push({ kind: 'actor', id: s.actor.id, layer: 10 + (s.actor.layer || 0) });
   }

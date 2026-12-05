@@ -1,6 +1,9 @@
 // The Director: reads the whole story for genre & tone, then decides — per scene — the score, intensity,
 // ambience, practical lighting, sound cues, grade and camera feel. Also casts voices.
 
+import { SCENE_PACK } from './packs.js';
+const PACK_AMB = Object.fromEntries(SCENE_PACK.map((s) => ['sc-' + s.id, s.amb]));
+
 // ---------- genre lexicons (weight per hit) ----------
 const LEX = {
   horror: /\b(blood\w*|scream\w*|screech\w*|shadow\w*|abyss|corpse|ghost\w*|devil|demon\w*|hell|nightmare\w*|terror|terrif\w*|horror|creak\w*|spindly|teeth|skull|grave\w*|rot\w*|mold\w*|hungry|chok\w*|hideous\w*|sinister|haunt\w*|hush|dread\w*|eerie|creep\w*|wrong|faceless|seeping|bones|underworld|hades|lifeless|dead|death|die[sd]?|vomit|stapled|twist\w*|monster\w*|evil|cursed?|possess\w*|whisper\w*|flicker\w*|empty|emptiness|nothing|darkness|black)\b/gi,
@@ -23,6 +26,43 @@ export const GENRES = [
   { id: 'scifi', name: 'Sci-fi' }, { id: 'kids', name: 'Kids / bedtime' }, { id: 'action', name: 'Action' }, { id: 'noir', name: 'Noir' },
 ];
 
+// ---------- musical world: the setting decides the band, the scene decides the mood ----------
+const FLAVOR_LEX = [
+  ['christmas', /\b(christmas|santa|reindeer|sleigh|snowman|elves|xmas|presents under|north pole|mistletoe|jingle)\b/gi, 1.6],
+  ['spooky', /\b(halloween|pumpkin|witch\w*|zombie\w*|vampire\w*|mummy|mummies|skeleton\w*|werewol\w*|haunted|spooky|trick or treat|cauldron|bats?)\b/gi, 1.2],
+  ['pirate', /\b(pirate\w*|ship|sail\w*|ocean|sea|island|captain|treasure|parrot|plank|harbou?r|waves?|mermaid\w*|anchor)\b/gi, 1],
+  ['western', /\b(cowboy\w*|sheriff|saloon|desert|ranch|horse\w*|outlaw\w*|wild west|canyon|cactus|lasso|frontier)\b/gi, 1.2],
+  ['eastern', /\b(samurai|ninja\w*|dojo|japan\w*|kimono|shogun|katana|temple|bamboo|cherry blossom|sensei|monk)\b/gi, 1.3],
+  ['medieval', /\b(knight\w*|castle|king|queen|princess|prince|kingdom|tavern|dragon\w*|sword\w*|quest|wizard\w*|village|throne|squire)\b/gi, 0.9],
+  ['fairytale', /\b(fairy|fairies|unicorn\w*|magic\w*|enchant\w*|wish\w*|sparkl\w*|once upon a time|spell|wand|pixie)\b/gi, 1.1],
+  ['space', /\b(space\w*|planet\w*|alien\w*|rocket\w*|astronaut\w*|galax\w*|star\s?ship|orbit\w*|moon base|robot\w*|laser\w*)\b/gi, 1.1],
+  ['sports', /\b(game|match|race|score\w*|goal|team|coach|stadium|championship|ball|trophy|tournament|win(?:ning|s)?|finish line)\b/gi, 0.9],
+  ['city', /\b(city|office|cafe|coffee|apartment|subway|street|traffic|phone|laptop|boss|meeting|downtown|work)\b/gi, 0.7],
+  ['kids', /\b(puppy|kitten|teddy|toys?|birthday|cupcake|playground|school|homework|best friend|bunny|balloon|lollipop|crayon)\b/gi, 1],
+  ['nature', /\b(forest|woods|river|lake|mountain\w*|meadow|garden|farm|flowers?|birds?|sunrise|camping|trail)\b/gi, 0.7],
+];
+// theme per scene mood for each musical world
+const FLAVOR_SCORE = {
+  christmas: { calm: 'christmas', normal: 'christmas', happy: 'christmas', tense: 'mystery', action: 'chase', sad: 'heartfelt' },
+  spooky: { calm: 'spooky', normal: 'spooky', happy: 'spooky', tense: 'suspense', action: 'chase', sad: 'musicbox' },
+  pirate: { calm: 'seafaring', normal: 'seafaring', happy: 'seafaring', tense: 'suspense', action: 'swashbuckle', sad: 'melancholy' },
+  western: { calm: 'western', normal: 'western', happy: 'western', tense: 'standoff', action: 'action', sad: 'melancholy' },
+  eastern: { calm: 'eastern', normal: 'eastern', happy: 'eastern', tense: 'suspense', action: 'taiko', sad: 'melancholy' },
+  medieval: { calm: 'medieval', normal: 'medieval', happy: 'medieval', tense: 'mystery', action: 'heroic', sad: 'tragic' },
+  fairytale: { calm: 'fairytale', normal: 'fairytale', happy: 'whimsy', tense: 'mystery', action: 'heroic', sad: 'heartfelt' },
+  space: { calm: 'cosmic', normal: 'cosmic', happy: 'synthwave', tense: 'suspense', action: 'synthwave', sad: 'melancholy' },
+  sports: { calm: 'inspire', normal: 'hype', happy: 'hype', tense: 'suspense', action: 'hype', sad: 'heartfelt' },
+  city: { calm: 'lofi', normal: 'lofi', happy: 'happy', tense: 'suspense', action: 'action', sad: 'melancholy' },
+  kids: { calm: 'lullaby', normal: 'bouncy', happy: 'bouncy', tense: 'sneaky', action: 'chase', sad: 'tender' },
+  nature: { calm: 'calm', normal: 'inspire', happy: 'adventure', tense: 'mystery', action: 'adventure', sad: 'melancholy' },
+};
+function detectFlavor(text) {
+  const words = Math.max(1, (text.match(/\b\w+\b/g) || []).length);
+  let best = null, bs = 0.9;
+  for (const [id, re, w] of FLAVOR_LEX) { const s = ((text.match(re) || []).length / words) * 100 * w; if (s > bs) { best = id; bs = s; } }
+  return best;
+}
+
 export function analyzeStory(text, override) {
   const words = Math.max(1, (text.match(/\b\w+\b/g) || []).length);
   const score = {};
@@ -36,22 +76,23 @@ export function analyzeStory(text, override) {
   const firstPerson = ((text.match(/\b(I|me|my|myself)\b/g) || []).length / words) > 0.025;
   const darkness = Math.min(1, (score.horror * 0.18 + score.thriller * 0.12 + score.tragedy * 0.1));
   const P = GENRE_PRESET[genre] || GENRE_PRESET.adventure;
-  return { genre, secondary, score, firstPerson, darkness, ...P };
+  const flavor = darkness > 0.5 && genre !== 'kids' ? null : detectFlavor(text);
+  return { genre, secondary, score, firstPerson, darkness, flavor, ...P };
 }
 
 // What each genre implies for the film as a whole
 const GENRE_PRESET = {
-  horror: { look: 'cinematic', filter: 'horror', captionStyle: 'cinema', bubbleStyle: 'whisper', time: 'night', palette: 'cold', camera: 'handheld', pace: 1.15, transition: 'fade', narratorVoice: 'narrator-dark' },
+  horror: { look: 'cinematic', filter: 'horror', captionStyle: 'cinema', bubbleStyle: 'whisper', time: 'night', palette: 'cold', camera: 'handheld', pace: 1.04, transition: 'fade', narratorVoice: 'narrator-dark' },
   thriller: { look: 'cinematic', filter: 'cinematic', captionStyle: 'cinema', bubbleStyle: 'glass', time: 'night', palette: 'teal', camera: 'handheld', pace: 1, transition: 'cut', narratorVoice: 'narrator' },
-  tragedy: { look: 'soft3d', filter: 'vintage', captionStyle: 'cinema', bubbleStyle: 'glass', time: null, palette: 'muted', camera: 'dolly', pace: 1.2, transition: 'dissolve', narratorVoice: 'narrator-soft' },
-  romance: { look: 'soft3d', filter: 'golden', captionStyle: 'elegant', bubbleStyle: 'soft', time: 'sunset', palette: 'warm', camera: 'dolly', pace: 1.1, transition: 'dissolve', narratorVoice: 'narrator-soft' },
-  comedy: { look: 'cartoon', filter: 'none', captionStyle: 'pop', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'snappy', pace: 0.9, transition: 'iris', narratorVoice: 'narrator-bright' },
-  adventure: { look: 'anime', filter: 'none', captionStyle: 'subtitle', bubbleStyle: 'round', time: null, palette: 'vivid', camera: 'sweeping', pace: 1, transition: 'wipe', narratorVoice: 'narrator' },
-  fantasy: { look: 'anime', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'soft', time: null, palette: 'vivid', camera: 'sweeping', pace: 1.05, transition: 'dissolve', narratorVoice: 'narrator' },
+  tragedy: { look: 'soft3d', filter: 'vintage', captionStyle: 'cinema', bubbleStyle: 'glass', time: null, palette: 'muted', camera: 'dolly', pace: 1.06, transition: 'dissolve', narratorVoice: 'narrator-soft' },
+  romance: { look: 'soft3d', filter: 'golden', captionStyle: 'elegant', bubbleStyle: 'soft', time: 'sunset', palette: 'warm', camera: 'dolly', pace: 1.02, transition: 'dissolve', narratorVoice: 'narrator-soft' },
+  comedy: { look: 'cartoon', filter: 'none', captionStyle: 'pop', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'snappy', pace: 0.86, transition: 'iris', narratorVoice: 'narrator-bright' },
+  adventure: { look: 'anime', filter: 'none', captionStyle: 'subtitle', bubbleStyle: 'round', time: null, palette: 'vivid', camera: 'sweeping', pace: 0.94, transition: 'wipe', narratorVoice: 'narrator' },
+  fantasy: { look: 'anime', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'soft', time: null, palette: 'vivid', camera: 'sweeping', pace: 0.96, transition: 'dissolve', narratorVoice: 'narrator' },
   scifi: { look: 'neon', filter: 'cool', captionStyle: 'terminal', bubbleStyle: 'neon', time: 'night', palette: 'cyber', camera: 'sweeping', pace: 1, transition: 'glitch', narratorVoice: 'narrator' },
-  kids: { look: 'cartoon', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'gentle', pace: 1.05, transition: 'iris', narratorVoice: 'narrator-bright' },
-  action: { look: 'anime', filter: 'cinematic', captionStyle: 'bold', bubbleStyle: 'shout', time: null, palette: 'vivid', camera: 'snappy', pace: 0.9, transition: 'whip', narratorVoice: 'narrator' },
-  noir: { look: 'noir', filter: 'none', captionStyle: 'typewriter', bubbleStyle: 'noir', time: 'night', palette: 'mono', camera: 'dolly', pace: 1.1, transition: 'blinds', narratorVoice: 'narrator-dark' },
+  kids: { look: 'cartoon', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'gentle', pace: 0.95, transition: 'iris', narratorVoice: 'narrator-bright' },
+  action: { look: 'anime', filter: 'cinematic', captionStyle: 'bold', bubbleStyle: 'shout', time: null, palette: 'vivid', camera: 'snappy', pace: 0.84, transition: 'whip', narratorVoice: 'narrator' },
+  noir: { look: 'noir', filter: 'none', captionStyle: 'typewriter', bubbleStyle: 'noir', time: 'night', palette: 'mono', camera: 'dolly', pace: 1.02, transition: 'blinds', narratorVoice: 'narrator-dark' },
 };
 
 // ---------- per-scene direction ----------
@@ -121,7 +162,14 @@ export function directScene(scene, story, i, n) {
   const actionBoost = /\b(punch|kick|slash|run|fall|roar|shout)\b/.test(motions) ? 0.15 : 0;
   let intensity = Math.min(1, 0.18 + k(INTENSE) * 0.9 + arcBoost + actionBoost + (scene.cue === 'sudden' ? 0.2 : 0));
   const x = { intensity, sad: k(SAD), calm: k(CALM), happy: k(HAPPY), memory: !!scene.flashback };
-  const music = (SCORE_FOR[story.genre] || SCORE_FOR.adventure)(x);
+  let music = (SCORE_FOR[story.genre] || SCORE_FOR.adventure)(x);
+  // a recognisable musical world (pirates, the wild west, Christmas, space…) scores the film in its own colours
+  const F = story.flavor && FLAVOR_SCORE[story.flavor];
+  if (F && !x.memory && !['horror', 'thriller', 'noir'].includes(story.genre)) {
+    const mood = x.intensity > 0.72 ? 'action' : x.intensity > 0.5 ? 'tense' : x.sad > 0.35 ? 'sad' : x.happy > 0.3 ? 'happy' : x.calm > 0.35 ? 'calm' : 'normal';
+    music = F[mood] || music;
+  }
+  if (i === n - 1 && x.intensity < 0.6 && x.sad < 0.4 && !['horror', 'thriller', 'noir', 'tragedy'].includes(story.genre)) music = F ? F.happy : 'triumph';
   // lighting
   let light = null;
   if (/\b(lights? (?:exploded|went out|died|shattered)|darkness swallowed|plunged into darkness|pitch[- ]black|black abyss)\b/i.test(txt)) light = 'blackout';
@@ -137,7 +185,7 @@ export function directScene(scene, story, i, n) {
 export function ambienceFor(preset, bg = {}) {
   if (bg.weather === 'rain' || bg.weather === 'storm') return 'rain';
   if (bg.weather === 'blizzard' || bg.weather === 'wind') return 'wind';
-  const a = AMBIENCE_BY_LOC[preset] || 'roomtone';
+  const a = AMBIENCE_BY_LOC[preset] || PACK_AMB[preset] || 'roomtone';
   if (a === 'forest' && bg.time === 'night') return 'nightwoods';
   if (a === 'meadow' && bg.time === 'night') return 'crickets';
   return a;
@@ -152,11 +200,11 @@ export function sfxCues(line) {
 }
 
 // Narration timing — kept in one place so captions, timeline and speech agree.
-export const NARRATION_WPS = 2.55;
+export const NARRATION_WPS = 2.8;
 export function speechDur(text, rate = 1) {
   const w = (String(text).match(/[\w']+/g) || []).length;
-  const pauses = (String(text).match(/[,;:—–-]|\.\.\.|…/g) || []).length * 0.18;
-  return Math.max(1.1, w / (NARRATION_WPS * rate) + pauses + 0.35);
+  const pauses = (String(text).match(/[,;:—–-]|\.\.\.|…/g) || []).length * 0.14;
+  return Math.max(1, w / (NARRATION_WPS * rate) + pauses + 0.22);
 }
 
 // ---------- voice casting ----------
@@ -180,6 +228,22 @@ export const VOICE_PRESETS = [
   { id: 'villain', name: 'Villain — slow & smooth', pitch: 0.6, rate: 0.86, gender: 'm' },
   { id: 'hero', name: 'Hero — bold', pitch: 0.9, rate: 1.04, gender: 'm' },
   { id: 'fast', name: 'Fast talker', pitch: 1.05, rate: 1.3, gender: 'm' },
+  { id: 'narrator-warm', name: 'Narrator — warm & friendly', pitch: 1.05, rate: 1, gender: 'f' },
+  { id: 'narrator-epic', name: 'Narrator — epic trailer', pitch: 0.7, rate: 0.92, gender: 'm' },
+  { id: 'narrator-kids', name: 'Narrator — kids TV', pitch: 1.2, rate: 1.04, gender: 'f' },
+  { id: 'man-deep', name: 'Man — deep (alt)', pitch: 0.72, rate: 0.98, gender: 'm' },
+  { id: 'dad', name: 'Dad', pitch: 0.9, rate: 1, gender: 'm' }, { id: 'mom', name: 'Mom', pitch: 1.1, rate: 1, gender: 'f' },
+  { id: 'girl', name: 'Young girl', pitch: 1.6, rate: 1.06, gender: 'f' }, { id: 'baby', name: 'Toddler', pitch: 1.8, rate: 1.05, gender: 'f' },
+  { id: 'teen-m', name: 'Teen boy', pitch: 1.12, rate: 1.06, gender: 'm' }, { id: 'teen-f', name: 'Teen girl', pitch: 1.3, rate: 1.06, gender: 'f' },
+  { id: 'hero-f', name: 'Heroine — bold', pitch: 1.05, rate: 1.03, gender: 'f' }, { id: 'witch', name: 'Witch', pitch: 1.2, rate: 0.9, gender: 'f' },
+  { id: 'pirate', name: 'Pirate', pitch: 0.75, rate: 1.02, gender: 'm' }, { id: 'king', name: 'King', pitch: 0.72, rate: 0.92, gender: 'm' },
+  { id: 'queen', name: 'Queen', pitch: 1.0, rate: 0.94, gender: 'f' }, { id: 'princess', name: 'Princess', pitch: 1.3, rate: 1.02, gender: 'f' },
+  { id: 'alien', name: 'Alien', pitch: 1.6, rate: 1.1, gender: 'm' }, { id: 'zombie', name: 'Zombie', pitch: 0.3, rate: 0.7, gender: 'm' },
+  { id: 'skeleton', name: 'Skeleton', pitch: 1.2, rate: 1.05, gender: 'm' }, { id: 'beast', name: 'Beast', pitch: 0.2, rate: 0.85, gender: 'm' },
+  { id: 'monster', name: 'Monster', pitch: 0.25, rate: 0.8, gender: 'm' }, { id: 'dragon', name: 'Dragon', pitch: 0.2, rate: 0.85, gender: 'm' },
+  { id: 'dragon-small', name: 'Little dragon', pitch: 1.4, rate: 1.05, gender: 'm' }, { id: 'fairy', name: 'Fairy', pitch: 1.9, rate: 1.1, gender: 'f' },
+  { id: 'ogre', name: 'Ogre', pitch: 0.35, rate: 0.9, gender: 'm' }, { id: 'santa', name: 'Santa', pitch: 0.7, rate: 0.92, gender: 'm' },
+  { id: 'noir', name: 'Noir detective', pitch: 0.7, rate: 0.95, gender: 'm' },
 ];
 export const VOICE_BY_ID = Object.fromEntries(VOICE_PRESETS.map((v) => [v.id, v]));
 

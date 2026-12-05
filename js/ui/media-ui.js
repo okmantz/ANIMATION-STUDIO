@@ -4,11 +4,13 @@ import { CAPTION_STYLES, BUBBLE_STYLES, drawCaption, drawBubble } from '../capti
 import { VOICE_PRESETS, VOICE_BY_ID, presetForCast, GENRES } from '../director.js';
 import { profile } from '../styles.js';
 import { esc } from '../util.js';
-import { icon } from './kit.js';
+import { icon, toast } from './kit.js';
+import { HD, HD_PRESETS, HD_PRESET_LIST, hdPreset, delivery, castVoices, narratorPresetId, renderProjectVoices, projectLines, fitScenesToVoices } from '../tts.js';
 
 const opt = (list, v) => list.map((x) => `<option value="${esc(x.id)}" ${x.id === v ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
 const groupedThemes = (v) => { const g = {}; THEMES.forEach((t) => (g[t.group] = g[t.group] || []).push(t)); return Object.entries(g).map(([k, l]) => `<optgroup label="${k}">${opt(l, v)}</optgroup>`).join(''); };
-const NARRATORS = VOICE_PRESETS.filter((v) => v.id !== 'auto');
+const NARRATORS = HD_PRESET_LIST.filter((v) => v.id.startsWith('narrator'));
+const CHAR_VOICES = HD_PRESET_LIST.filter((v) => !v.id.startsWith('narrator') && !['old-man', 'warm'].includes(v.id));
 const SAMPLE = { narrator: 'The night was quiet, until it wasn\'t.', cap: 'Nothing stared back at me.', bubble: 'Who... are you?' };
 
 // o: the object to edit (project or wizard state). opts.cast: project cast for per-character voices.
@@ -38,8 +40,14 @@ export function mediaPanel(o, onChange, opts = {}) {
       </div>
       <label class="field"><span>Narrator</span><div class="mp-inline"><select class="input" data-f="narratorVoice"><option value="">Auto (matches the genre)</option>${opt(NARRATORS, o.narratorVoice)}</select><button class="btn soft sm" data-try="narrator">${icon('play', 14)}Hear</button></div></label>
       <label class="field"><span>Speaking speed</span><input type="range" min="0.75" max="1.3" step="0.05" data-f="voiceSpeed" value="${o.voiceSpeed || 1}"/></label>
-      ${cast.length ? `<div class="field"><span>Character voices</span><div class="voice-cast">${cast.map((c) => { const cur = c.data?.voice?.preset || 'auto'; const auto = VOICE_BY_ID[presetForCast({ ...c, data: { ...c.data, voice: {} } })]?.name || ''; return `<div class="vc-row"><b>${esc(c.name)}</b><select class="input" data-cv="${c.id}"><option value="auto" ${cur === 'auto' ? 'selected' : ''}>Auto — ${esc(auto)}</option>${opt(VOICE_PRESETS.filter((v) => v.id !== 'auto'), cur)}</select><button class="icon-btn sm" data-try-c="${c.id}" aria-label="Hear ${esc(c.name)}">${icon('play', 14)}</button></div>`; }).join('')}</div></div>` : ''}
-      <p class="muted small">Voices use your device's speech engine and play in the preview player. Browsers don't let pages record speech, so exported videos carry the score, ambience and effects but not the voices. To keep voices in a video, screen-record the preview.</p>
+      ${cast.length ? `<div class="field"><span>Character voices</span><div class="voice-cast">${cast.map((c) => { const cur = c.data?.voice?.hd || c.data?.voice?.preset || 'auto'; const ap = presetForCast({ ...c, data: { ...c.data, voice: {} } }); const auto = hdPreset(ap)?.label || VOICE_BY_ID[ap]?.name || ''; return `<div class="vc-row"><b>${esc(c.name)}</b><select class="input" data-cv="${c.id}"><option value="auto" ${cur === 'auto' ? 'selected' : ''}>Auto — ${esc(auto)}</option>${opt(CHAR_VOICES, cur)}</select><button class="icon-btn sm" data-try-c="${c.id}" aria-label="Hear ${esc(c.name)}">${icon('play', 14)}</button></div>`; }).join('')}</div></div>` : ''}
+      <div class="hd-card">
+        <div class="hd-head"><span class="hd-badge">HD</span><div><b>Studio voices</b><small>Natural neural voices, rendered on your device, so they are recorded into exported videos. The first use downloads the voice model once (~90&nbsp;MB).</small></div>
+        <label class="toggle"><input type="checkbox" data-b="hdVoices" ${o.hdVoices !== false ? 'checked' : ''}/><span></span></label></div>
+        <div class="hd-status" data-hd-status></div>
+        ${opts.project ? `<button class="btn primary sm" data-hd-gen>${icon('mic', 14)} Generate voices & sync timing</button>` : ''}
+      </div>
+      <label class="field"><span>Voice level</span><input type="range" min="0.3" max="1.6" step="0.05" data-mix="voice" value="${o.mix?.voice ?? 1}"/></label>
     </section>
     <section class="mp-sec"><h4>${icon('text', 16)} Captions & speech bubbles</h4>
       <label class="toggle"><input type="checkbox" data-b="captions" ${o.captions !== false ? 'checked' : ''}/><span></span>Show narration captions</label>
@@ -70,11 +78,14 @@ export function mediaPanel(o, onChange, opts = {}) {
     const t = e.target;
     if (t.dataset.b) { o[t.dataset.b] = t.checked; fire(); }
     if (t.dataset.f) { o[t.dataset.f] = t.type === 'range' ? +t.value : t.value; if (t.dataset.f === 'genre') o.genreLocked = t.value !== 'auto'; fire(); }
-    if (t.dataset.cv) { const c = cast.find((x) => x.id === t.dataset.cv); if (c) { c.data.voice = { ...(c.data.voice || {}), preset: t.value }; delete c.data.voice.pitch; delete c.data.voice.rate; Voice.reset(); fire(); } }
+    if (t.dataset.cv) { const c = cast.find((x) => x.id === t.dataset.cv); if (c) { c.data.voice = { ...(c.data.voice || {}), preset: VOICE_BY_ID[t.value] ? t.value : 'auto', hd: t.value === 'auto' ? undefined : t.value }; delete c.data.voice.hdVoice; delete c.data.voice.pitch; delete c.data.voice.rate; Voice.reset(); fire(); } }
   });
-  wrap.addEventListener('input', (e) => { const m = e.target.dataset.mix; if (m) { o.mix = { music: 0.55, sfx: 0.85, amb: 0.7, ...(o.mix || {}), [m]: +e.target.value }; opts.onMix && opts.onMix(o.mix); fire(); } });
+  wrap.addEventListener('input', (e) => { const m = e.target.dataset.mix; if (m) { o.mix = { music: 0.55, sfx: 0.85, amb: 0.7, voice: 1, ...(o.mix || {}), [m]: +e.target.value }; opts.onMix && opts.onMix(o.mix); fire(); } });
   wrap.addEventListener('click', async (e) => {
     const tile = e.target.closest('[data-tiles] .tile'); if (tile) { const k = tile.parentElement.dataset.tiles; o[k] = tile.dataset.v; tile.parentElement.querySelectorAll('.tile').forEach((x) => x.classList.toggle('on', x === tile)); fire(); return; }
+    if (e.target.closest('[data-try="narrator"]') && o.hdVoices !== false && HD.supported()) { const P = HD_PRESETS[o.narratorVoice || opts.autoNarrator] || HD_PRESETS[narratorPresetId(o)]; hear(SAMPLE.narrator, P, o.voiceSpeed); return; }
+    const tc0 = e.target.closest('[data-try-c]'); if (tc0 && o.hdVoices !== false && HD.supported()) { const c = cast.find((x) => x.id === tc0.dataset.tryC); const proj = opts.project || { cast, narratorVoice: o.narratorVoice }; const P = castVoices(proj, presetForCast).get(c.id) || HD_PRESETS.man; hear(c.data?.sample || `Hi, I'm ${c.name.replace(/^The /, 'the ')}. Nice to meet you!`, P, o.voiceSpeed); return; }
+    if (e.target.closest('[data-hd-gen]')) { generate(e.target.closest('[data-hd-gen]')); return; }
     if (e.target.closest('[data-try="narrator"]')) { Voice.stop(); const id = o.narratorVoice || opts.autoNarrator || 'narrator'; const P = VOICE_BY_ID[id]; Voice.speak(SAMPLE.narrator, { preset: id, pitch: P.pitch, rate: P.rate, key: 'narrator', gender: P.gender, speed: o.voiceSpeed || 1 }); }
     const tc = e.target.closest('[data-try-c]'); if (tc) { Voice.stop(); const c = cast.find((x) => x.id === tc.dataset.tryC); const id = presetForCast(c); const P = VOICE_BY_ID[id] || {}; Voice.speak(c.data?.sample || `I'm ${c.name.replace(/^The /, 'the ')}.`, { preset: id, pitch: P.pitch, rate: P.rate, key: 'c:' + c.id, gender: P.gender }); }
     const tm = e.target.closest('[data-try-music]'); if (tm) {
@@ -84,6 +95,39 @@ export function mediaPanel(o, onChange, opts = {}) {
       setTimeout(() => { if (tm.dataset.on) { audio.stopMusic(1); tm.dataset.on = ''; tm.innerHTML = icon('play', 14) + 'Listen'; } }, 14000);
     }
   });
+  // ---- HD voice helpers
+  const status = wrap.querySelector('[data-hd-status]');
+  const showStatus = () => {
+    if (!status) return;
+    const s = HD.state; let txt = '';
+    if (!HD.supported()) txt = 'This browser can\'t run studio voices; the device voice is used in previews instead.';
+    else if (s === 'loading') txt = `Loading voice model… ${Math.round(HD.progress * 100)}%`;
+    else if (s === 'ready') txt = opts.project ? (projectLines(opts.project, presetForCast).every((L) => HD.peek(L.text, L.d.v, L.d.genSpeed)) ? '✓ All lines voiced and in sync.' : 'Voice model ready.') : 'Voice model ready.';
+    else if (s === 'error') txt = 'Voice model failed to load: ' + HD.error;
+    else txt = 'Voices are generated automatically when you export, or press Generate to hear them in the preview now.';
+    status.textContent = txt; status.dataset.state = s;
+  };
+  const off = HD.on(() => { if (!wrap.isConnected) { off(); return; } showStatus(); }); showStatus();
+  let hearing = null;
+  async function hear(text, P, pace) {
+    try {
+      hearing && hearing.stop(); Voice.stop();
+      if (HD.state !== 'ready') toast('Loading studio voices (first time only)…');
+      const d = delivery(P, text, { pace: pace || 1 }); const a = await HD.synth(text, d.v, d.genSpeed);
+      const { audio } = await import('../player.js'); hearing = audio.playVoice(a.audio, a.sr, { rate: d.rate, gain: d.gain, fx: d.fx });
+    } catch (err) { toast(err.message || 'Voice failed', 'err'); }
+  }
+  async function generate(btn) {
+    const proj = opts.project; if (!proj) return;
+    btn.disabled = true; const label = btn.innerHTML;
+    try {
+      const lines = await renderProjectVoices(proj, presetForCast, (x) => { btn.textContent = `Voicing lines… ${Math.round(x * 100)}%`; });
+      const n = fitScenesToVoices(proj, projectLines(proj, presetForCast));
+      proj.hdVoices = true; proj.voices = true; fire(); showStatus();
+      toast(`${lines.length} lines voiced${n ? ' · timing synced to the voices' : ''}`, 'ok');
+    } catch (err) { toast(err.message || 'Voice generation failed', 'err'); }
+    btn.disabled = false; btn.innerHTML = label;
+  }
   wrap.redraw = drawTiles;
   return wrap;
 }

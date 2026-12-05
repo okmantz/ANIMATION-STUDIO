@@ -1,4 +1,6 @@
 import { App, go, showHelp } from '../app.js';
+import { HD, renderProjectVoices, projectLines, fitScenesToVoices } from '../tts.js';
+import { presetForCast } from '../director.js';
 import { icon, toast, sheet, busy, seg } from './kit.js';
 import { esc, debounce, clone } from '../util.js';
 import { parseStory, highlights } from '../parser.js';
@@ -149,13 +151,20 @@ export default async function (view, params, q) {
   async function finish(btn) {
     busy(btn, true, 'Animating…'); await new Promise((r) => setTimeout(r, 30));
     const { project } = buildProject(st.story, { style: st.style, aspect: st.aspect, music: st.music, captions: st.captions, titleCard: st.titleCard, byline: App.user.guest ? '' : 'by ' + App.user.name, genre: st.genre, musicTheme: st.musicTheme, captionStyle: st.captionStyle, bubbleStyle: st.bubbleStyle, voices: st.voices, narrate: st.narrate, narratorVoice: st.narratorVoice || undefined });
-    Object.assign(project, { ambience: st.ambience !== false, sceneSfx: st.sceneSfx !== false, dialogueVoices: st.dialogueVoices !== false, voiceSpeed: st.voiceSpeed || 1, mix: st.mix });
+    Object.assign(project, { hdVoices: st.hdVoices !== false, ambience: st.ambience !== false, sceneSfx: st.sceneSfx !== false, dialogueVoices: st.dialogueVoices !== false, voiceSpeed: st.voiceSpeed || 1, mix: st.mix });
     if (st.cast.length) {
       st.cast.forEach((c, i) => {
         const ch = App.findCharacter(c.charId); if (!ch) return;
         if (project.cast[i] && !c.added) { project.cast[i].charId = c.charId; project.cast[i].data = { ...clone(ch), name: c.name }; project.cast[i].name = c.name; }
         else if (c.added) project.cast.push({ id: 'cast_' + Math.random().toString(36).slice(2, 9), name: c.name, charId: c.charId, data: { ...clone(ch), name: c.name } });
       });
+    }
+    // studio voices: if the voice model is already on this device, voice the story now and fit the timing to it
+    if (project.hdVoices !== false && project.voices !== false && HD.supported() && localStorage.getItem('as.hdUsed')) {
+      try {
+        await renderProjectVoices(project, presetForCast, (x) => { btn.textContent = `Recording voices… ${Math.round(x * 100)}%`; });
+        fitScenesToVoices(project, projectLines(project, presetForCast));
+      } catch (e) { console.warn(e); }
     }
     await saveWithThumb(project);
     sessionStorage.removeItem('as.draft');

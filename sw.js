@@ -1,10 +1,11 @@
 // Offline support: cache the app shell, network-first for HTML so updates arrive quickly.
-const VERSION = 'storyframe-v3-cinema';
+const VERSION = 'storyframe-v4-studio';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   "./css/app.css",
+  "./css/premium.css",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon.svg",
@@ -44,6 +45,10 @@ const ASSETS = [
   "./js/ui/project-ui.js",
   "./js/util.js",
   "./js/world.js",
+  "./js/packs.js",
+  "./js/tts.js",
+  "./js/tts-worker.js",
+  "./js/ui/import-sheet.js",
   "./assets/landscapes/01_sunset_city.jpg",
   "./assets/landscapes/02_cherry_blossom_pagoda.jpg",
   "./assets/landscapes/03_alpine_mountains.jpg",

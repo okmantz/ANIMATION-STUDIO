@@ -15,14 +15,25 @@ export function charThumb(ch, w = 160, h = 180, expr = 'happy') {
   renderCharacterThumb(c, ch, REST, expr);
   // images may load later (head photos)
   if (ch.headImage) setTimeout(() => renderCharacterThumb(c, ch, REST, expr), 300);
+  if (ch.sprite) for (const ms of [120, 500, 1500]) setTimeout(() => renderCharacterThumb(c, ch, REST, expr), ms);
   return c;
 }
 
 // Animates many small canvases efficiently; only visible ones redraw.
 export class LiveCanvases {
   constructor() { this.items = new Set(); this.t0 = performance.now(); this.io = new IntersectionObserver((es) => es.forEach((e) => (e.target._vis = e.isIntersecting))); this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop); }
-  add(canvas, draw) { canvas._draw = draw; canvas._vis = true; this.items.add(canvas); this.io.observe(canvas); }
-  loop(now) { const t = (now - this.t0) / 1000; for (const c of this.items) { if (!c.isConnected) { this.items.delete(c); continue; } if (c._vis) c._draw(t); } this.raf = requestAnimationFrame(this.loop); }
+  add(canvas, draw) { canvas._draw = draw; canvas._vis = false; this.items.add(canvas); this.io.observe(canvas); requestAnimationFrame(() => { try { draw(0); } catch (e) {} }); }
+  // only on-screen canvases animate, within a per-frame time budget (round-robin), at up to 30 fps — smooth on phones
+  loop(now) {
+    this.raf = requestAnimationFrame(this.loop);
+    if (document.hidden || now - (this.lastF || 0) < 31) return; this.lastF = now;
+    const t = (now - this.t0) / 1000; const vis = [];
+    for (const c of this.items) { if (!c.isConnected) { this.items.delete(c); continue; } if (c._vis) vis.push(c); }
+    if (!vis.length) return;
+    const t0 = performance.now(); let k = 0; this.rr = (this.rr || 0) % vis.length;
+    while (k < vis.length && performance.now() - t0 < 10) { const c = vis[(this.rr + k) % vis.length]; try { c._draw(t); } catch (e) {} k++; }
+    this.rr += k;
+  }
   destroy() { cancelAnimationFrame(this.raf); this.io.disconnect(); this.items.clear(); }
 }
 

@@ -28,6 +28,7 @@ export function openExport(project, currentTime = 0) {
     <div class="export-settings" data-vset>
       <div class="field"><span>Video quality</span>${seg('res', [['720', '720p'], ['1080', '1080p HD']], '720')}</div>
       <label class="toggle"><input type="checkbox" data-snd checked/><span></span>Include music & sound</label>
+      <label class="toggle"><input type="checkbox" data-vox ${project.voices !== false && project.hdVoices !== false ? 'checked' : ''}/><span></span>Include voice-over (studio voices)</label>
     </div>
     <div class="export-progress" hidden><div class="bar"><i></i></div><p data-msg>Rendering…</p><button class="btn ghost sm" data-cancel>Cancel</button></div>
     <p class="muted small">Video renders in real time (about ${Math.ceil(dur)} seconds). Keep this tab open while it records.</p>`,
@@ -47,7 +48,7 @@ export function openExport(project, currentTime = 0) {
     try {
       if (x === 'video') {
         setP(0, 'Recording video…');
-        const blob = await exportVideo(project, { height: +res, sound: m.body.querySelector('[data-snd]').checked, custom: App.motions, signal: ctl.signal, onProgress: (p) => setP(p, `Recording video… ${Math.round(p * 100)}%`) });
+        const blob = await exportVideo(project, { height: +res, sound: m.body.querySelector('[data-snd]').checked, voices: m.body.querySelector('[data-vox]').checked, custom: App.motions, signal: ctl.signal, onProgress: (p, ph) => setP(p, ph === 'voices' ? `Voicing the story… ${Math.round(p * 100)}%` : `Recording video… ${Math.round(p * 100)}%`) });
         download(safe(project.title) + (blob.type.includes('mp4') ? '.mp4' : '.webm'), blob); toast('Video exported!', 'ok');
       } else {
         setP(0, 'Rendering GIF…');
@@ -86,7 +87,7 @@ export function openSettings(project, onChange) {
       <div data-pane="story" hidden><label class="field"><span>Story text</span><textarea class="input" rows="10" data-k="story">${esc(project.story || '')}</textarea></label><p class="muted small">To rebuild scenes from edited text, use “Regenerate” on the storyboard.</p></div>`,
     actions: [{ label: 'Done', kind: 'primary' }],
   });
-  const panel = mediaPanel(project, () => onChange(), { cast: project.cast, genre: false, autoTheme: project.scenes.find((s) => s.music && s.music !== 'none')?.music, autoNarrator: project.storyMeta?.narratorVoice, onMix: (x) => audio.setVolumes(x.music, x.sfx, x.amb) });
+  const panel = mediaPanel(project, () => onChange(), { project, cast: project.cast, genre: false, autoTheme: project.scenes.find((s) => s.music && s.music !== 'none')?.music, autoNarrator: project.storyMeta?.narratorVoice, onMix: (x) => audio.setVolumes(x.music, x.sfx, x.amb) });
   // split the shared panel: sound+voice sections in one tab, captions in another
   const secs = panel.querySelectorAll('.mp-sec');
   const sound = m.body.querySelector('[data-pane="sound"]'); const caps = m.body.querySelector('[data-pane="captions"]');

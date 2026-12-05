@@ -1,4 +1,5 @@
 // Procedural environments, props, visual effects and weather.
+import { SCENE_PACK, PROP_PACK } from './packs.js';
 import { seeded, mix, shade, rgba, rr, getImage, clamp } from './util.js';
 import { SET_LOCATIONS, drawSet } from './sets.js';
 import { styleFor, drawFlame, heart, star } from './rig.js';
@@ -79,6 +80,9 @@ export const PAINTED = [
   PL('29', 'jungle_waterfall', 'Jungle Waterfall', ['waterfall', 'jungle waterfall', 'lagoon', 'paradise', 'tropical forest'], { emoji: '💦', ground: '#255f58', gtype: 'grass', tint: '#c8ffe8', amb: 'mist', group: 'Nature' }),
   PL('30', 'cloud_castle', 'Cloud Kingdom', ['cloud kingdom', 'heavenly', 'clouds', 'sky palace', 'angel', 'paradise above'], { emoji: '🏰', ground: '#aab4e6', gtype: 'cloud', tint: '#f4f6ff', amb: 'clouds', group: 'Fantasy' }),
 ];
+// Painted scene pack (assets/scenes): the studio-standard backdrops, cast by the story reader ahead of procedural sets.
+export const SCENES = SCENE_PACK.map((s) => ({ id: 'sc-' + s.id, name: s.name, painted: `assets/scenes/${s.id}.jpg`, kw: s.kw, cat: 'Painted', pack: true, emoji: s.emoji, ground: s.ground, gtype: s.gtype, time: s.time === 'day' ? undefined : s.time, tint: s.tint || undefined, amb: 'none', ambience: s.amb, group: s.group, indoorLook: s.group === 'Indoor' || s.group === 'Home' }));
+PAINTED.push(...SCENES);
 LOCATIONS.push(...SET_LOCATIONS, ...PAINTED);
 export const LOC_BY_ID = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));
 export const TIMES = ['day', 'sunset', 'night', 'dawn'];
@@ -87,7 +91,7 @@ export const WEATHER = ['none', 'rain', 'storm', 'snow', 'blizzard', 'fog', 'mis
 export function camApply(ctx, cam, W, H, f = 1) {
   const z = 1 + (cam.zoom - 1) * f;
   const cx = W / 2 + (cam.x - W / 2) * f, cy = H / 2 + (cam.y - H / 2) * f;
-  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
+  ctx.translate(W / 2, H / 2); if (cam.roll) ctx.rotate(cam.roll); ctx.scale(z, z); ctx.translate(-cx, -cy);
 }
 
 // ---------------- background ----------------
@@ -661,6 +665,14 @@ const NEW_PROPS = {
 for (const k in NEW_PROPS) if (!PROPS[k] || k === 'fence' || k === 'sign' || k === 'barn') PROPS[k] = NEW_PROPS[k];
 const CATS = { tree: 'Trees', pine: 'Trees', bush: 'Plants', flowers: 'Plants', rock: 'Rocks', house: 'Structures', castle: 'Structures', chest: 'Decor', table: 'Furniture', chair: 'Furniture', bed: 'Furniture', lamp: 'Decor', campfire: 'Decor', car: 'Vehicles', bench: 'Decor', crate: 'Decor', rocket: 'Vehicles', portal: 'Special', sofa: 'Furniture', desk: 'Furniture' };
 for (const k in CATS) if (PROPS[k]) PROPS[k].cat = CATS[k];
+// painted props (assets/props) — drawn bottom-centre on the ground line, sized in world units
+for (const pr of PROP_PACK) {
+  const src = `assets/props/${pr.id}.webp`; const sky = pr.cat === 'Sky';
+  PROPS['img-' + pr.id] = { name: pr.name, emoji: '🖼️', cat: pr.cat, image: src, draw: (ctx) => {
+    const im = getImage(src); const h = pr.h * 1.15, w = h * pr.ar;
+    if (im) ctx.drawImage(im, -w / 2, sky ? -h - 420 : -h, w, h);
+  } };
+}
 export const PROP_CATS = ['Trees', 'Plants', 'Rocks', 'Water', 'Terrain', 'Structures', 'Decor', 'Furniture', 'Vehicles', 'Sky', 'Special'];
 
 export function drawProp(ctx, p, W, H, t, time, style) {

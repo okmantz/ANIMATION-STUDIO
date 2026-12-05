@@ -216,17 +216,20 @@ export function parseStory(raw, opts = {}) {
       if (re && !re.name) { re.name = nm; re.mentions += c.n; re.firstIdx = Math.min(re.firstIdx, c.idx); castMap.set('name:' + nm, re); continue; }
       const e = addCast('name:' + nm, { name: nm, charId: link.ch.id, gender: link.ch.gender, terms: new Set() }); e.mentions += c.n; e.firstIdx = Math.min(e.firstIdx, c.idx);
     } else {
-      const g = FEMALE_NAMES.test(nm.split(' ')[0]) ? 'f' : 'm';
-      const e = addCast('name:' + nm, { name: nm, charId: null, gender: g, terms: new Set() }); e.mentions += c.n; e.firstIdx = Math.min(e.firstIdx, c.idx);
+      // a name that matches a painted cast member ("Lily", "Merlin", "Santa") casts that exact character
+      const first = nm.split(' ')[0].toLowerCase();
+      const byName = library.find((x) => x.art && !x.sprite?.meta?.bust && x.name.replace(/\(.*\)/, '').replace(/^(Dr\.|Mr\.|Ms\.|Sir|Queen|King|Captain|Officer|Chef|Farmer|Grandpa|Grandma|Baby|Nurse|Count|Mechanic|Handyman|Firefighter|Chief|Mom|Dad)\s+/, '').trim().split(' ')[0].toLowerCase() === first);
+      const g = byName ? byName.gender : FEMALE_NAMES.test(nm.split(' ')[0]) ? 'f' : 'm';
+      const e = addCast('name:' + nm, { name: nm, charId: byName ? byName.id : null, gender: g, terms: new Set() }); e.mentions += c.n; e.firstIdx = Math.min(e.firstIdx, c.idx);
     }
   }
   // first person narrator
-  if ((plain.match(/\b(I|me|my)\b/g) || []).length >= 2) { const e = addCast('narrator', { name: '', charId: library.some((x) => x.id === 'narrator') ? 'narrator' : null, gender: 'm', terms: new Set(), pron: true }); e.mentions += 3; e.firstIdx = Math.min(e.firstIdx, plain.search(/\bI\b/)); }
+  if ((plain.match(/\b(I|me|my)\b/g) || []).length >= 2) { const e = addCast('narrator', { name: '', charId: library.some((x) => x.id === 'ethan') ? 'ethan' : library.some((x) => x.id === 'narrator') ? 'narrator' : null, gender: 'm', terms: new Set(), pron: true }); e.mentions += 3; e.firstIdx = Math.min(e.firstIdx, plain.search(/\bI\b/)); }
 
   // unique cast entries
   let cast = [...new Set(castMap.values())].sort((a, b) => a.firstIdx - b.firstIdx).slice(0, 12);
   if (story.genre === 'horror') for (const c of cast) if (c.charId === 'girl' && !c.name && library.some((x) => x.id === 'pale')) c.charId = 'pale';
-  const pool = ['man', 'woman', 'boy', 'girl', 'businessman', 'businesswoman', 'farmer', 'doctor', 'teacher', 'scientist', 'chef', 'cowboy', 'grandpa', 'grandma'];
+  const pool = ['ethan', 'chloe', 'ryan', 'ava', 'marcus', 'grace', 'jack', 'laura', 'mateo', 'mei', 'grant', 'hayes', 'diego', 'johnson', 'leo', 'lily', 'walt', 'rose', 'evans', 'ivy', 'man', 'woman', 'boy', 'girl'];
   const usedIds = new Set(cast.map((c) => c.charId).filter(Boolean));
   for (const c of cast) {
     if (!c.charId) {
@@ -451,9 +454,9 @@ export function parseStory(raw, opts = {}) {
   if (opts.titleCard !== false) {
     const first = outScenes[0];
     const brightOpen = ['kids', 'fantasy', 'comedy', 'adventure', 'romance'].includes(story.genre);
-    outScenes.unshift({ id: uid('scene'), title: 'Title', dur: brightOpen ? 3.4 : 4.2, bg: { ...first.bg }, actors: [], clips: [], fx: brightOpen ? [{ id: uid('fx'), type: 'sparkle', start: 0.4, dur: 1.8, x: 0.5, y: 0.45, s: 1.4 }] : [], cams: [{ id: uid('cam'), shot: 'zoom-in', start: 0, dur: brightOpen ? 3.4 : 4.2, ease: 0 }], props: first.props ? clone(first.props) : [], transition: 'fade', filter: first.filter || 'none', music: first.music, ambience: first.ambience, lights: first.lights ? [first.lights[0]] : null, intensity: 0.2, caption: '', titleCard: { text: finalTitle, sub: opts.byline || '' } });
+    outScenes.unshift({ id: uid('scene'), title: 'Title', dur: brightOpen ? 2.8 : 3.3, bg: { ...first.bg }, actors: [], clips: [], fx: brightOpen ? [{ id: uid('fx'), type: 'sparkle', start: 0.4, dur: 1.8, x: 0.5, y: 0.45, s: 1.4 }] : [], cams: [{ id: uid('cam'), shot: 'zoom-in', start: 0, dur: brightOpen ? 2.8 : 3.3, ease: 0 }], props: first.props ? clone(first.props) : [], transition: 'fade', filter: first.filter || 'none', music: first.music, ambience: first.ambience, lights: first.lights ? [first.lights[0]] : null, intensity: 0.2, caption: '', titleCard: { text: finalTitle, sub: opts.byline || '' } });
     const last = outScenes[outScenes.length - 1];
-    outScenes.push({ id: uid('scene'), title: 'The End', dur: 3.6, bg: { ...last.bg }, actors: [], clips: [], fx: [], cams: [{ id: uid('cam'), shot: 'zoom-out', start: 0, dur: 3.6, ease: 0 }], props: last.props ? clone(last.props) : [], transition: brightOpen ? 'crossfade' : 'fade', filter: last.filter || 'none', music: last.music, ambience: last.ambience, lights: last.lights ? [last.lights[last.lights.length - 1]] : null, intensity: 0.15, caption: '', titleCard: { text: 'The End', sub: '' } });
+    outScenes.push({ id: uid('scene'), title: 'The End', dur: 3.0, bg: { ...last.bg }, actors: [], clips: [], fx: [], cams: [{ id: uid('cam'), shot: 'zoom-out', start: 0, dur: 3.0, ease: 0 }], props: last.props ? clone(last.props) : [], transition: brightOpen ? 'crossfade' : 'fade', filter: last.filter || 'none', music: last.music, ambience: last.ambience, lights: last.lights ? [last.lights[last.lights.length - 1]] : null, intensity: 0.15, caption: '', titleCard: { text: 'The End', sub: '' } });
   }
   const outCast = cast.map((c) => {
     const lib = library.find((x) => x.id === c.charId) || library[0];
@@ -490,12 +493,12 @@ function scoreLoc(s, strict, custom) {
     const re = new RegExp((strict ? PREP : '\\b') + reEsc(k) + '\\b', 'g'); let m;
     while ((m = re.exec(s))) {
       const after = s.slice(m.index + m[0].length, m.index + m[0].length + 14);
-      let w = (k.includes(' ') ? 2.2 : 1.4) * (GENERIC.has(k) ? 0.45 : 1) + (painted ? 0.05 : 0) + k.length * 0.02;
+      let w = (k.includes(' ') ? 2.2 : 1.4) * (GENERIC.has(k) ? 0.45 : 1) + (painted === 2 ? 0.12 : painted ? 0.05 : 0) + k.length * 0.02;
       if (MODIFIED.test(after)) w *= 0.15;
       add(id, k, w);
     }
   };
-  for (const l of LOCATIONS) for (const k of l.kw) test(l.id, k, l.painted);
+  for (const l of LOCATIONS) for (const k of l.kw) test(l.id, k, l.pack ? 2 : l.painted);
   for (const c of custom || []) for (const k of c.data?.keywords || []) test('u:' + c.id, k.toLowerCase(), false), out.has('u:' + c.id) && out.set('u:' + c.id, out.get('u:' + c.id) + 1.5);
   return out;
 }
@@ -595,13 +598,13 @@ function layoutScene(s, cast, index, opts, carry) {
   }
   let t = 0.5; let shot = null; let dialogRun = 0; let lastSpeakerActor = null;
   // establishing shot: a new place opens wide and drifts in, a return visit cuts straight to the action
-  if (!cont && s.beats.length >= 2) { cams.push({ id: uid('cam'), shot: s.cue === 'sudden' ? 'zoom-in' : 'zoom-out', start: 0, dur: 1.6, ease: 0 }); if (s.cue !== 'sudden') t = 0.9; }
+  if (!cont && s.beats.length >= 2) { cams.push({ id: uid('cam'), shot: s.cue === 'sudden' ? 'zoom-in' : 'establish', start: 0, dur: 1.5, ease: 0 }); if (s.cue !== 'sudden') t = 0.55; }
   const lib = opts.characters || CHARACTERS;
   const flies = (c) => { const ch = lib.find((x) => x.id === c.charId); return ch && (ch.species === 'dragon' || ch.wings); };
   const addCam = (shotId, target, dur = 2) => { if (shot === shotId + (target || '')) return; shot = shotId + (target || ''); cams.push({ id: uid('cam'), shot: shotId, target: target || null, start: Math.max(0, t - 0.05), dur }); };
   let prevT = t;
   const story = opts.story || {};
-  const rate = opts.narrationRate || 0.95;
+  const rate = (opts.narrationRate || 1.06) / Math.max(0.8, Math.min(1.2, story.pace || 1));
   const lines = s.sents && s.sents.length ? s.sents : [];
   const narration = []; let sentEndMax = t, dialogCursor = t, open = null;
   const groups = lines.length ? lines.map((_, k) => s.beats.filter((b) => b.sent === k)) : [s.beats];
@@ -621,7 +624,7 @@ function layoutScene(s, cast, index, opts, carry) {
     // coverage: solo & two-hander scenes get a new angle on every line, like an edited film
     if (k > 0 && actors.length && actors.length <= 2 && L.text) {
       const words = L.text.split(/\s+/).length;
-      const cyc = story.darkness > 0.35 ? ['medium', 'close', 'wide', 'extreme', 'medium', 'low', 'close'] : ['medium', 'wide', 'close', 'medium', 'low'];
+      const cyc = story.darkness > 0.35 ? ['medium', 'close', 'two-shot', 'extreme', 'dolly-in', 'low', 'dutch', 'close'] : actors.length > 1 ? ['two-shot', 'ots', 'medium', 'dolly-in', 'close', 'arc', 'low'] : ['medium', 'dolly-in', 'close', 'arc', 'low', 'wide'];
       const first = groups[k].find((b) => b.who); const tg = (first && actorOf(first.who)) || actors[0];
       const shotId = words <= 2 ? 'extreme' : cyc[(index * 3 + k) % cyc.length];
       cams.push({ id: uid('cam'), shot: shotId, target: tg.id, start: Math.max(0, st - 0.05), dur: Math.max(1.6, dn), ease: story.darkness > 0.35 ? 0.9 : 0.6 }); shot = shotId + tg.id;
@@ -633,7 +636,7 @@ function layoutScene(s, cast, index, opts, carry) {
     if (!b.who) { // pure effect beat
       for (const f of b.fxList || []) fx.push({ id: uid('fx'), type: f.fx, start: t, dur: fxDur(f.fx), x: 0.5, y: 0.7, s: 1 });
       if ((b.fxList || []).some((f) => f.shake)) cams.push({ id: uid('cam'), shot: 'shake', start: t, dur: 0.8 });
-      t += 1; continue;
+      t += 0.7; continue;
     }
     const a = actorOf(b.who); if (!a) continue;
     let start = b.parallel ? prevT : t;
@@ -644,10 +647,10 @@ function layoutScene(s, cast, index, opts, carry) {
     // entrance handling
     if (a.enter && !entered.has(a.id)) {
       entered.add(a.id);
-      const ent = { id: uid('clip'), actorId: a.id, motion: flies(b.who) ? 'fly' : motion === 'run' ? 'run' : 'walk', start, dur: 2, toX: a.startX, expr: null };
+      const ent = { id: uid('clip'), actorId: a.id, motion: flies(b.who) ? 'fly' : motion === 'run' ? 'run' : 'walk', start, dur: 1.5, toX: a.startX, expr: null };
       clips.push(ent); pos[a.id] = a.startX; face[a.id] = a.startX > a.x ? 1 : -1;
       addCam('wide', null, 2);
-      if (motion === 'enter' || motion === 'walk' || motion === 'run' || motion === 'fly') { t = Math.max(t, start + 2); prevT = start; dur = 0; }
+      if (motion === 'enter' || motion === 'walk' || motion === 'run' || motion === 'fly') { t = Math.max(t, start + 1.5); prevT = start; dur = 0; }
       else { clip.start = start + 2; }
       if (flies(b.who)) cams.push({ id: uid('cam'), shot: 'shake', start: start + 1.8, dur: 0.6 });
       if (dur === 0) { if (b.sudden) fx.push({ id: uid('fx'), type: 'exclaim', start: start, dur: 1, actorId: (actors.find((x) => x !== a) || a).id }); continue; }
@@ -662,7 +665,7 @@ function layoutScene(s, cast, index, opts, carry) {
       if (Math.abs(to - pos[a.id]) > 0.03) { clip.toX = Math.round(to * 1000) / 1000; face[a.id] = to > pos[a.id] ? 1 : -1; pos[a.id] = to; }
       if (motion === 'fly') cams.push({ id: uid('cam'), shot: 'follow', target: a.id, start: clip.start, dur });
     } else if (motion === 'exit') {
-      const to = pos[a.id] < 0.5 ? -0.22 : 1.22; clip.motion = flies(b.who) ? 'fly' : /run|fled|flee|escape/i.test(b.word || '') ? 'run' : 'walk'; clip.toX = to; dur = clip.dur = 2.2; pos[a.id] = to;
+      const to = pos[a.id] < 0.5 ? -0.22 : 1.22; clip.motion = flies(b.who) ? 'fly' : /run|fled|flee|escape/i.test(b.word || '') ? 'run' : 'walk'; clip.toX = to; dur = clip.dur = 1.75; pos[a.id] = to;
     } else if (b.target) {
       const tg = actorOf(b.target);
       if (tg && tg !== a && tg.enter && !entered.has(tg.id)) {
@@ -684,10 +687,10 @@ function layoutScene(s, cast, index, opts, carry) {
     }
     if (motion === 'talk' || motion === 'shout') {
       const words = (b.sayQuote || '').split(/\s+/).filter(Boolean).length;
-      dur = clip.dur = b.sayQuote ? clamp(words / 2.6 + 0.9, 1.6, 7) : 1.4;
+      dur = clip.dur = b.sayQuote ? clamp(words / 2.9 + 0.55, 1.3, 7) : 1.25;
       if (b.sayQuote) { clip.say = b.sayQuote; if (b.thought) clip.thought = true; if (b.tone) clip.tone = b.tone; dialogCursor = clip.start + dur + 0.25; }
       dialogRun++;
-      if (dialogRun >= 2 || (lastSpeakerActor && lastSpeakerActor !== a)) addCam(actors.length > 1 ? 'medium' : 'close', a.id, dur);
+      if (dialogRun >= 2 || (lastSpeakerActor && lastSpeakerActor !== a)) addCam(actors.length > 1 ? (dialogRun % 3 === 2 ? 'reaction' : 'ots') : 'close', a.id, dur);
       lastSpeakerActor = a;
     } else if (!b.parallel) {
       if (dialogRun >= 2 || ['walk', 'run', 'exit', 'fly', 'enter'].includes(motion)) addCam('wide', null, dur);

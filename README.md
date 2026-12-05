@@ -59,3 +59,21 @@ Name characters ("a knight named Leo"), say where things happen ("in the dark fo
 - **Voice-over**: the narrator reads each caption line, and every character gets their own voice (19 presets: dark narrator, eerie girl, demon shadow, elderly man…). Previewable and recastable in Settings → Sound & voice. Voices play in the preview only, because browsers can't record speech synthesis.
 - **Caption styles** (14) and **speech-bubble styles** (14), including cinema subtitles, word-highlight karaoke, bold social, typewriter, horror, terminal, whisper, thought cloud, glass and named subtitles.
 - **Custom art**: upload full-body PNG characters (with optional extra poses) and your own landscapes with story keywords, and the story reader uses them automatically.
+
+## v4 — Studio update
+
+**New standard cast and sets.** About 110 high-quality cut-out characters (Studio, Hometown and Portrait casts) and 76 painted backdrops, all sliced from the art sheets. They are now preferred automatically when a story is cast. Portrait-style art (head and shoulders only) plays as a bust that rises from the bottom of the frame. A few cells were left out on purpose: the superhero cells with a trademarked chest logo, and the ghost.
+
+**Adding more art**
+- *In the app:* go to **Import sheet** (sidebar), drop a character sheet or a landscape sheet, review the cut-outs, name them and save. They are stored on that device.
+- *For everyone (baked into the repo):* run `python tools/slice_sheet.py characters sheet.png --group "My Cast" --names names.txt` or `python tools/slice_sheet.py scenes landscapes.png --rows 5 --cols 8`. It writes the images to `assets/` and adds the entries to `js/packs.js`. A new group gets its own section on the Characters page automatically. Installing `rembg` gives cleaner cut-outs on busy backgrounds. See the header of the script for the names-file format.
+
+**Studio voices (HD).** Natural neural voices (Kokoro-82M) run fully in the browser, with a different voice for every character and the narrator, real intonation and faster pacing. The model downloads once (about 90 MB, from Hugging Face) and is then cached. Lines are rendered, the scene timing is fitted to the real line lengths, and they are **mixed into exported videos**. Turn this on under **Sound → Studio voices**. Without it, the app falls back to the system voices.
+
+**Music.** 22 new score themes: heroic, trailer, finale, fairytale, medieval, Christmas, spooky, pirate seafaring/swashbuckle, western, Eastern/taiko, tropical, jazz, lo-fi, hype, sneaky and more. The director detects the story's *world* (pirate, Christmas, space, fairy tale…) and scores each scene to its mood. Voices duck the music automatically.
+
+**Captions and bubbles.** 9 new caption styles (kinetic, outline, highlight, lower-third, trailer, pop, glass, VHS, manga) and 11 new bubble styles (cloud, burst, box, scroll, chat, tag, banner, sticker, pixel, manga, radio).
+
+**Cinematography.** New shots: establishing shot, two-shot, over-the-shoulder, dolly-in, crane, dutch angle, arc and reaction cut. The engine uses rule-of-thirds look-room, camera roll and a subtle ambient camera drift, with tighter dialogue coverage and faster cutting.
+
+**App.** Premium visual polish, mobile bottom-sheet dialogs, bigger tap targets and a smoother Characters page.

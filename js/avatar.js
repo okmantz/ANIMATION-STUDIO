@@ -33,33 +33,155 @@ export function spriteFor(ch, opts = {}) {
 
 // Height of a sprite character in rig units (feet at 0, head at about -260 for a 1.0 height adult)
 const SPRITE_H = 268;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
 
+// Pre-scaled copies so each frame samples a texture close to its on-screen size (sharper, faster)
+const _scaled = new Map();
+function texture(img, targetH) {
+  if (typeof document === 'undefined' || !img.height) return img;
+  const bucket = Math.max(64, Math.min(img.height, Math.pow(2, Math.ceil(Math.log2(targetH * 1.15)))));
+  if (bucket >= img.height * 0.9) return img;
+  const key = img.src + '@' + bucket;
+  let c = _scaled.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.height = bucket; c.width = Math.max(1, Math.round(img.width * bucket / img.height));
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    if (_scaled.size > 160) _scaled.delete(_scaled.keys().next().value);
+    _scaled.set(key, c);
+  }
+  return c;
+}
+
+/*
+  Cut-out puppet renderer for painted characters.
+  The image is split into thin horizontal bands that are offset and scaled independently, which gives
+  a smooth spine curve, a head that tilts and nods, breathing, talking and — when the art has separate
+  legs — two legs that swing, lift and plant during walks and runs. Everything is driven by the same
+  pose data the vector rig uses, so every motion, blend and timing in the studio works unchanged.
+*/
 export function drawSprite(ctx, ch, pose, opts = {}) {
   const src = spriteFor(ch, opts);
   const img = src ? getImage(src) : null;
   const t = opts.t || 0;
-  const h = SPRITE_H * (ch.rig?.height || 1) * (ch.sprite?.scale || 1);
+  const M = ch.sprite?.meta || {};
+  const bust = !!M.bust;
+  const scaleH = (ch.sprite?.scale || 1);
+  let h = SPRITE_H * (ch.rig?.height || 1) * scaleH;
   ctx.save();
   if (opts.alpha != null) ctx.globalAlpha *= opts.alpha;
-  const hipY = pose.hipY || 0, hipX = pose.hipX || 0;
-  // procedural life: breathing, walk bob from leg swing, lean & spin from the pose
-  const swing = Math.abs((pose.thR || 0) - (pose.thL || 0));
-  const bob = -Math.min(14, swing * 0.18);
-  const breathe = 1 + Math.sin(t * 2.1) * 0.012;
-  const talk = opts.talking ? 1 + Math.abs(Math.sin(t * 14)) * 0.018 : 1;
-  ctx.translate(hipX, hipY + bob);
-  ctx.rotate(((pose.rot || 0) * 0.9 + (pose.lean || 0) * 0.35) * DEG);
-  const kneel = Math.max(0, Math.min(1, (pose.hipY || 0) / 70));
-  ctx.scale(1, breathe * talk * (1 - kneel * 0.25));
+  if (!img || !img.width) {
+    ctx.fillStyle = 'rgba(120,120,140,.25)'; ctx.beginPath(); ctx.ellipse(0, -h / 2, h * 0.16, h / 2, 0, 0, 7); ctx.fill(); ctx.restore(); return;
+  }
+  const P = pose || {};
+  const ph = hash(ch.id || ch.name || 'x') * 6.283;
+  const motion = opts.motion || '';
+  const moving = /walk|run|sneak|chase|enter|exit|dash|march|skip/.test(motion);
+  // ---- living idle: weight shifts, glances, breathing (never perfectly still)
+  const idleK = moving ? 0.35 : 1;
+  const sway = Math.sin(t * 0.85 + ph) * idleK;
+  const breathe = Math.sin(t * 2.2 + ph);
+  const glance = (Math.sin(t * 0.37 + ph * 1.7) + Math.sin(t * 0.91 + ph)) * 0.5;
+  // talking: syllable-like jaw/head bounce (voice amplitude when available)
+  const talkAmp = opts.talking ? (opts.voiceAmp != null ? opts.voiceAmp : Math.max(0, Math.sin(t * 13.5 + ph) * 0.6 + Math.sin(t * 7.1) * 0.4)) : 0;
+  const hipY = P.hipY || 0, hipX = (P.hipX || 0) + sway * 1.6;
+  const lean = (P.lean || 0) + sway * 1.2;
+  const headTilt = (P.head || 0) + (P.neck || 0) * 0.5 + glance * 3 * idleK + talkAmp * 1.6;
+  // crouch (sit / kneel) compresses the legs; jumps lift the whole body
+  const crouch = clamp(hipY / 58, 0, 1);
+  const lift = Math.min(0, hipY);
+  const iw = img.width, ih = img.height;
+  const tex = texture(img, h * Math.abs(ctx.getTransform().d || 1));
+  const kx = tex.width / iw, ky = tex.height / ih;
+  let w = h * iw / ih;
+  // stance
+  const flip = ch.sprite?.facesLeft ? -1 : 1;
+  ctx.translate(hipX * 0.6, lift * 0.9);
+  ctx.rotate(((P.rot || 0) * 0.95) * DEG);
   if (opts.squash && opts.squash !== 1) ctx.scale(1 / Math.sqrt(opts.squash), opts.squash);
-  if (img && img.width) {
-    const s = h / img.height; const w = img.width * s;
-    const flip = ch.sprite?.facesLeft ? -1 : 1;
-    ctx.scale(flip, 1);
-    ctx.drawImage(img, -w / 2 + (ch.sprite?.offsetX || 0) * w, -h, w, h);
+  ctx.scale(flip, 1);
+  if (bust) {
+    // portrait characters rise from the bottom of the frame (their cut edge is always below the picture)
+    const bottom = opts.bottom != null ? opts.bottom : 150;
+    const top = -SPRITE_H * 1.12 * (ch.rig?.height || 1) * scaleH;
+    h = bottom - top; w = h * iw / ih;
+    const bob = Math.sin(t * 2.2 + ph) * 1.2 + (moving ? Math.abs(Math.sin(t * 8)) * -5 : 0) - talkAmp * 1.5;
+    const bend = (lean * 0.5 + sway * 0.8) * DEG;
+    const N = 22;
+    for (let i = 0; i < N; i++) {
+      const v0 = i / N, v1 = (i + 1) / N; const vm = (v0 + v1) / 2;
+      const dx = Math.tan(bend) * (1 - vm) * h * 0.5 + (vm < 0.42 ? Math.tan(headTilt * 0.6 * DEG) * (0.42 - vm) * h * 0.6 : 0);
+      const sy = top + v0 * h + bob * (1 - vm);
+      ctx.drawImage(tex, 0, v0 * ih * ky, tex.width, (v1 - v0) * ih * ky + 1, -w * (M.fx ?? 0.5) + dx, sy, w, (v1 - v0) * h + 0.8);
+    }
+    ctx.restore(); return;
+  }
+  const fx = M.fx ?? 0.5;
+  const neck = clamp(M.n ?? 0.3, 0.12, 0.5);
+  const hasLegs = M.c != null && M.lx != null && !/^(ghost|mermaid)$/.test(ch.species || '');
+  const hipV = hasLegs ? clamp(M.c, 0.5, 0.9) : clamp(M.c ?? 0.6, 0.5, 0.8);
+  // vertical layout from the feet up
+  const legScale = 1 - crouch * 0.42;
+  const breath = 1 + breathe * 0.011 * idleK;
+  const legH = (1 - hipV) * h * legScale;
+  const upH = hipV * h * breath;
+  const topY = -(legH + upH);
+  // walk bounce: lowest when legs pass, highest at contact spread
+  const swing = ((P.thR || 0) - (P.thL || 0));
+  const bounce = moving ? -Math.abs(swing) * 0.05 : 0;
+  // spine: forward lean bends from the hips, the head adds its own tilt above the neck
+  const bend = Math.tan(clamp(lean * 0.75, -40, 40) * DEG);
+  const nod = Math.tan(clamp(headTilt, -35, 35) * 0.8 * DEG);
+  const twist = moving ? Math.sin(((P.uaR || 0) - (P.uaL || 0)) * 0.02) * 0.03 : 0; // arm swing reads as a shoulder twist
+  const NU = 30;
+  // ---- upper body (hips → head)
+  for (let i = 0; i < NU; i++) {
+    const v0 = (i / NU) * hipV, v1 = ((i + 1) / NU) * hipV, vm = (v0 + v1) / 2;
+    const above = (hipV - vm) * h; // distance above hips
+    let dx = bend * above * (0.55 + 0.45 * (1 - vm / hipV));
+    let sx = 1;
+    if (vm < neck) { const hd = (neck - vm) * h; dx += nod * hd; sx = 1 + talkAmp * 0.006; }
+    if (vm > neck && vm < hipV) sx = 1 + twist * Math.sin((vm - neck) / (hipV - neck) * Math.PI) + breathe * 0.006 * idleK;
+    const yy = topY + (v0 / hipV) * upH + bounce * (1 - vm * 0.5) - (vm < neck ? talkAmp * 1.4 : 0);
+    const hh = ((v1 - v0) / hipV) * upH + 0.9;
+    const ww = w * sx;
+    ctx.drawImage(tex, 0, v0 * ih * ky, tex.width, (v1 - v0) * ih * ky + 1, -ww * fx + dx, yy, ww, hh);
+  }
+  // ---- legs
+  const NL = 16;
+  const legTop = -legH + bounce * 0.4;
+  if (hasLegs && (moving || Math.abs(swing) > 4 || crouch > 0.05)) {
+    const lx = clamp(M.lx, 0.3, 0.7);
+    // viewer-left half is the character's right leg
+    const legs = [
+      { s0: 0, s1: lx + 0.004, th: P.thR || 0, sh: P.shR || 0 },
+      { s0: lx - 0.004, s1: 1, th: P.thL || 0, sh: P.shL || 0 },
+    ];
+    // the lifted leg is drawn first so the planted leg overlaps it
+    legs.sort((a, b) => (a.sh || 0) - (b.sh || 0));
+    for (const L of legs) {
+      const ang = Math.tan(clamp(L.th * 0.45, -26, 26) * DEG);
+      const raise = clamp(-L.sh / 100, 0, 1) * (moving ? 0.22 : 0.1); // knee bend lifts the foot
+      for (let i = 0; i < NL; i++) {
+        const u0 = i / NL, u1 = (i + 1) / NL, um = (u0 + u1) / 2;
+        const v0 = hipV + u0 * (1 - hipV), v1 = hipV + u1 * (1 - hipV);
+        const comp = 1 - raise * sstep(0.35, 1, um);
+        const yy = legTop + u0 * legH * (1 - raise * 0.6) ;
+        const hh = (u1 - u0) * legH * comp + 0.9;
+        const dx = ang * um * legH + bend * 0;
+        ctx.drawImage(tex, L.s0 * tex.width, v0 * ih * ky, (L.s1 - L.s0) * tex.width, (v1 - v0) * ih * ky + 1, -w * fx + L.s0 * w + dx, yy, (L.s1 - L.s0) * w, hh);
+      }
+    }
   } else {
-    // placeholder while loading
-    ctx.fillStyle = 'rgba(120,120,140,.35)'; ctx.beginPath(); ctx.ellipse(0, -h / 2, 40, h / 2, 0, 0, 7); ctx.fill();
+    // dresses, robes, tails: one piece with a soft hem sway
+    const hem = moving ? Math.sin(t * 9) * 4 : sway * 1.5;
+    for (let i = 0; i < NL; i++) {
+      const u0 = i / NL, u1 = (i + 1) / NL, um = (u0 + u1) / 2;
+      const v0 = hipV + u0 * (1 - hipV), v1 = hipV + u1 * (1 - hipV);
+      const dx = hem * um * um;
+      ctx.drawImage(tex, 0, v0 * ih * ky, tex.width, (v1 - v0) * ih * ky + 1, -w * fx + dx, legTop + u0 * legH, w, (u1 - u0) * legH + 0.9);
+    }
   }
   ctx.restore();
 }

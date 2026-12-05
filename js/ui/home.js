@@ -6,6 +6,7 @@ import { TEMPLATES } from '../templates.js';
 import { buildProject, saveWithThumb, charThumb } from './common.js';
 import { totalDuration } from '../engine.js';
 import { CHARACTERS } from '../characters.js';
+import { LOCATIONS } from '../world.js';
 
 export default async function (view) {
   const h = new Date().getHours();
@@ -37,14 +38,14 @@ export default async function (view) {
       <div class="section-head"><h2>Studio</h2></div>
       <div class="studio-cards">
         <a class="studio-card" href="#/characters"><div class="sc-art" data-art="chars"></div><div><h3>Characters</h3><p>${CHARACTERS.length + App.chars.length} ready to cast · build & rig your own</p></div>${icon('right', 20)}</a>
-        <a class="studio-card" href="#/locations"><div class="sc-art emoji">🏰🌲🚀</div><div><h3>Locations</h3><p>26 sets, weather & time of day · design your own</p></div>${icon('right', 20)}</a>
+        <a class="studio-card" href="#/locations"><div class="sc-art scene-art" style="background-image:url(assets/scenes/castle.jpg)"></div><div><h3>Locations</h3><p>${LOCATIONS.length} painted & procedural scenes · import your own</p></div>${icon('right', 20)}</a>
         <a class="studio-card" href="#/motions"><div class="sc-art emoji">💃🏃🦘</div><div><h3>Motions</h3><p>40+ moves · pose & keyframe custom ones</p></div>${icon('right', 20)}</a>
       </div>
     </section>
   </div>`;
   // studio art
   const art = view.querySelector('[data-art="chars"]');
-  for (const id of ['knight', 'princess', 'robot']) { const w = document.createElement('div'); w.className = 'mini'; w.appendChild(charThumb(CHARACTERS.find((c) => c.id === id), 60, 70)); art.appendChild(w); }
+  for (const id of ['roland', 'ember', 'bolt']) { const ch = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; const w = document.createElement('div'); w.className = 'mini'; w.appendChild(charThumb(ch, 60, 70)); art.appendChild(w); }
 
   const ta = view.querySelector('.story-input');
   ta.value = sessionStorage.getItem('as.draft') || '';

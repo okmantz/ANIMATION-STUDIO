@@ -30,6 +30,7 @@ const routes = [
   [/^\/locations$/, () => import('./ui/locations.js')],
   [/^\/locations\/([^/]+)$/, () => import('./ui/location-edit.js')],
   [/^\/library$/, () => import('./ui/library.js')],
+  [/^\/import$/, () => import('./ui/import-sheet.js')],
   [/^\/account$/, () => import('./ui/account.js')],
 ];
 
@@ -66,7 +67,7 @@ async function route() {
 
 function navItems() {
   return [
-    ['/', 'home', 'Home'], ['/create', 'sparkles', 'New story'], ['/characters', 'users', 'Characters'], ['/locations', 'map', 'Locations'], ['/motions', 'move', 'Motions'], ['/account', 'settings', 'Account'],
+    ['/', 'home', 'Home'], ['/create', 'sparkles', 'New story'], ['/characters', 'users', 'Characters'], ['/locations', 'map', 'Locations'], ['/motions', 'move', 'Motions'], ['/import', 'upload', 'Import sheet'], ['/account', 'settings', 'Account'],
   ];
 }
 function renderShell() {

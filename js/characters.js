@@ -1,11 +1,14 @@
 // Preset cast library. Each entry is a full character definition; users can duplicate and customise.
+// The painted cast (assets/cast, generated in packs.js) is the studio standard and is listed first so stories cast it by default;
+// the procedural vector rigs remain available as the "Classic rigs" group.
+import { SPRITE_CAST } from './packs.js';
 const C = (id, name, g, kw, def) => ({ id, name, gender: g, keywords: kw, preset: true, rig: { height: 1, build: 1, head: 1, arm: 1, leg: 1, torso: 1, shoulders: 1 }, voice: { pitch: g === 'f' ? 1.25 : g === 'm' ? 0.9 : 1, rate: 1 }, ...def });
 
 export const SKINS = ['#ffe0c8', '#f6cfa6', '#eab68a', '#d39b6a', '#b07a4f', '#8a5a36', '#5f3b22', '#3f2716', '#bfe3c0', '#c9d6ff', '#e7d0ff', '#9fd4a8'];
 export const HAIR_COLORS = ['#1b1512', '#3a2a1e', '#6b4226', '#a8692f', '#d9a05b', '#f0d48a', '#e8e8ee', '#9a9aa6', '#c0392b', '#ff7bb0', '#5b7cff', '#37c49a'];
 export const CLOTH_COLORS = ['#ffffff', '#1f2230', '#4f7cff', '#2f9e6b', '#e5484d', '#f5a524', '#8b5cf6', '#ec4899', '#14b8a6', '#7a5230', '#64748b', '#0f766e', '#b91c1c', '#facc15', '#a3e635', '#0ea5e9'];
 
-export const CHARACTERS = [
+const RIG_CHARACTERS = [
   // ---- everyday people
   C('man', 'Sam', 'm', ['man', 'guy', 'husband', 'neighbor', 'stranger', 'person', 'friend'], { species: 'human', skin: '#e8b48a', hair: { style: 'messy', color: '#3a2a1e' }, eyes: { color: '#4a3424' }, top: { style: 'hoodie', color: '#8a8f99' }, bottom: { style: 'jeans', color: '#33445e' }, shoes: '#f4f4f6', shoeStyle: 'sneaker', beard: 'stubble' }),
   C('woman', 'Nina', 'f', ['woman', 'wife', 'lady', 'girlfriend'], { species: 'human', skin: '#f3cfae', hair: { style: 'wavy', color: '#6b4226' }, eyes: { color: '#5b7a3a' }, top: { style: 'sweater', color: '#efe4cf' }, bottom: { style: 'jeans', color: '#4a6a96' }, shoes: '#c9915a', shoeStyle: 'flat', acc: ['necklace'] }),
@@ -70,6 +73,20 @@ export const CHARACTERS = [
   C('ghost', 'Boo', 'n', ['ghost', 'spirit', 'phantom', 'spook'], { species: 'ghost', skin: '#eef2ff', top: { style: 'none' }, bottom: { style: 'none' }, voice: { pitch: 0.8, rate: 0.85 } }),
   C('cat', 'Whiskers', 'n', ['cat', 'kitten', 'kitty', 'tiger', 'lion'], { species: 'cat', skin: '#f5a524', eyes: { color: '#16a34a' }, top: { style: 'none', color: '#f5a524' }, bottom: { style: 'none' }, rig: { height: 0.75, build: 0.9, head: 1.2, arm: 0.85, leg: 0.8, torso: 0.8, shoulders: 0.9 }, voice: { pitch: 1.7, rate: 1.1 } }),
 ];
+
+const SPRITE_SPECIES = { ember: 'dragon', drake: 'dragon', 'p-ember': 'dragon', zib: 'alien', zorp: 'alien', bolt: 'robot', marina: 'mermaid', stardust: 'animal', fang: 'beast', bones: 'skeleton', rotter: 'zombie' };
+const SPRITE_WINGS = new Set(['tink', 'pixie', 'p-fae', 'ember', 'drake', 'p-ember']);
+const ACCENTS = ['#ff8a5c', '#7c9cff', '#ff5fa2', '#43d6a4', '#ffc24a', '#a98bff', '#4cc9f0', '#f77f6b'];
+export const SPRITE_CHARACTERS = SPRITE_CAST.map((s, i) => C(s.id, s.name, s.g, s.kw, {
+  species: SPRITE_SPECIES[s.id] || 'human', wings: SPRITE_WINGS.has(s.id) || undefined, art: true, group: s.group,
+  sprite: { idle: `assets/cast/${s.id}.webp`, meta: { n: s.n, c: s.c, lx: s.lx, fx: s.fx, bust: s.bust, ar: s.ar } },
+  rig: { height: s.h, build: 1, head: 1, arm: 1, leg: 1, torso: 1, shoulders: 1 },
+  voice: { preset: s.voice, hd: s.voice, rate: 1 }, accent: ACCENTS[i % ACCENTS.length],
+}));
+for (const c of RIG_CHARACTERS) c.group = 'Classic rigs';
+export const CHARACTERS = [...SPRITE_CHARACTERS.filter((c) => !c.sprite.meta.bust), ...SPRITE_CHARACTERS.filter((c) => c.sprite.meta.bust), ...RIG_CHARACTERS];
+// sections on the Characters page, in pack order — a new group added by tools/slice_sheet.py appears automatically
+export const CHARACTER_GROUPS = [...new Set(SPRITE_CAST.map((s) => s.group)), 'Classic rigs'];
 
 export function newCharacterTemplate() {
   return C('', 'New Character', 'n', [], { species: 'human', skin: '#f2c6a0', hair: { style: 'short', color: '#3a2a1e' }, eyes: { color: '#3b2a1e' }, top: { style: 'tshirt', color: '#4f7cff', color2: '#ffffff' }, bottom: { style: 'pants', color: '#2f3446' }, shoes: '#2a2a33', hat: { style: 'none', color: '#c0392b' }, cape: { on: false, color: '#b3263a' }, item: 'none', glasses: 'none', beard: 'none', shoeStyle: 'shoe', acc: [], back: 'none' });
