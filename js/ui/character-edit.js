@@ -45,7 +45,7 @@ export default async function (view, [id], q) {
     <div class="studio-grid">
       <div class="studio-preview card">
         <div class="sp-stage"><canvas></canvas></div>
-        <div class="chips scroll" data-motions>${PREVIEW_MOTIONS.map((m) => `<button class="chip sm ${m === motion ? 'on' : ''}" data-m="${m}">${MOTIONS.find((x) => x.id === m)?.icon || ''} ${cap(m)}</button>`).join('')}</div>
+        <div class="chips scroll" data-motions>${PREVIEW_MOTIONS.map((m) => `<button class="chip sm ${m === motion ? 'on' : ''}" data-m="${m}">${cap(m)}</button>`).join('')}</div>
         <div class="emoji-row center" data-exprs>${EXPRESSIONS.map((x) => `<button class="${x === expr ? 'on' : ''}" data-e="${x}" title="${x}">${EXPR_EMOJI[x]}</button>`).join('')}</div>
         <div class="row center gap"><button class="btn ghost sm" data-flip>${icon('flip', 15)}Flip</button><button class="btn ghost sm" data-random>${icon('sparkles', 15)}Surprise me</button><button class="btn ghost sm" data-say>${icon('mic', 15)}Hear voice</button></div>
       </div>
@@ -78,7 +78,7 @@ export default async function (view, [id], q) {
   const changed = () => { dirty = true; };
   const panels = {
     body: () => `
-      <div class="field"><span>Species</span><div class="tile-grid">${[['human', '🧑', 'Human'], ['robot', '🤖', 'Robot'], ['dragon', '🐉', 'Dragon'], ['cat', '🐱', 'Cat'], ['ghost', '👻', 'Ghost'], ['alien', '👽', 'Alien']].map(([v, e, l]) => `<button class="${(ch.species || 'human') === v ? 'on' : ''}" data-a="species" data-v="${v}"><span>${e}</span>${l}</button>`).join('')}</div></div>
+      <div class="field"><span>Species</span><div class="tile-grid">${[['human', '🧑', 'Human'], ['robot', '🤖', 'Robot'], ['dragon', '🐉', 'Dragon'], ['cat', '🐱', 'Cat'], ['ghost', '👻', 'Ghost'], ['alien', '👽', 'Alien']].map(([v, e, l]) => `<button class="${(ch.species || 'human') === v ? 'on' : ''}" data-a="species" data-v="${v}">${l}</button>`).join('')}</div></div>
       <div class="field"><span>${ch.species === 'robot' ? 'Metal colour' : ch.species === 'dragon' || ch.species === 'cat' ? 'Body colour' : 'Skin tone'}</span>${swatches('skin', SKINS.concat(['#b8c4d6', '#2f9e5a', '#f5a524', '#eef2ff']), ch.skin)}</div>
       ${ch.species === 'dragon' ? `<div class="field"><span>Belly</span>${swatches('belly', ['#f6e3a1', '#ffd1a1', '#e0f2fe', '#fde68a', '#fecaca'], ch.belly || '#f6e3a1')}</div>` : ''}
       <div class="field"><span>Body presets</span><div class="chips wrap">${[['Child', { height: 0.8, build: 0.9, head: 1.15, arm: 0.9, leg: 0.85, torso: 0.85, shoulders: 0.9 }], ['Teen', { height: 0.92, build: 0.92, head: 1.05, arm: 0.97, leg: 0.97, torso: 0.93, shoulders: 0.95 }], ['Adult', DEFAULT_RIG], ['Strong', { height: 1.05, build: 1.3, head: 0.95, arm: 1.05, leg: 1, torso: 1.05, shoulders: 1.25 }], ['Tall & slim', { height: 1.12, build: 0.82, head: 0.95, arm: 1.08, leg: 1.15, torso: 1.05, shoulders: 0.92 }], ['Chibi', { height: 0.7, build: 1, head: 1.45, arm: 0.75, leg: 0.7, torso: 0.75, shoulders: 0.9 }]].map(([l, r], i) => `<button class="chip sm" data-a="bodypreset" data-v="${i}">${l}</button>`).join('')}</div></div>

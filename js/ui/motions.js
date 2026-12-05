@@ -16,7 +16,7 @@ export default async function (view) {
     <div data-cats></div></div>`;
   const card = (m, mine) => {
     const a = document.createElement('div'); a.className = 'motion-card';
-    a.innerHTML = `<a class="mc-stage" href="#/motions/${m.id}"><canvas width="240" height="240"></canvas></a><div class="mc-body"><span>${m.icon || '🎞️'}</span><b>${esc(m.name)}</b>${mine ? `<button class="icon-btn sm" data-more aria-label="More">${icon('more', 16)}</button>` : ''}</div>`;
+    a.innerHTML = `<a class="mc-stage" href="#/motions/${m.id}"><canvas width="240" height="240"></canvas></a><div class="mc-body"><span class="mc-ic">${icon('move', 16)}</span><b>${esc(m.name)}</b>${mine ? `<button class="icon-btn sm" data-more aria-label="More">${icon('more', 16)}</button>` : ''}</div>`;
     const cv = a.querySelector('canvas'); const ch = actor(); const off = Math.random() * 3;
     live.add(cv, (t) => drawCharStage(cv, ch, m, t + off, m.expr, { fill: 0.72, ground: 0.86 }));
     if (mine) a.querySelector('[data-more]').onclick = () => {

@@ -28,7 +28,7 @@ export default async function (view, params, q) {
         <div class="card pad">
           <div class="row-between"><h3>Your story</h3><button class="btn ghost sm" data-help>${icon('help', 16)}Tips</button></div>
           <textarea class="story-input tall" data-story placeholder="Once upon a time…">${esc(st.story)}</textarea>
-          <div class="chips wrap">${TEMPLATES.map((t) => `<button class="chip" data-tpl="${t.id}">${t.emoji} ${esc(t.name)}</button>`).join('')}</div>
+          <div class="chips wrap">${TEMPLATES.map((t) => `<button class="chip" data-tpl="${t.id}">${icon('book', 15)}<span>${esc(t.name)}</span></button>`).join('')}</div>
         </div>
         <div class="card pad understand">
           <div class="row-between"><h3>${icon('sparkles', 18)} What the studio understood</h3></div>
@@ -160,11 +160,15 @@ export default async function (view, params, q) {
       });
     }
     // studio voices: if the voice model is already on this device, voice the story now and fit the timing to it
-    if (project.hdVoices !== false && project.voices !== false && HD.supported() && localStorage.getItem('as.hdUsed')) {
+    // studio voices are on by default: the voice model downloads once (then it is cached offline)
+    if (project.hdVoices !== false && project.voices !== false && HD.supported()) {
+      const off = HD.on((h) => { if (h.state === 'loading') btn.textContent = `Preparing studio voices… ${Math.round((h.progress || 0) * 100)}%`; });
       try {
+        await Promise.race([HD.ensure(), new Promise((_, rej) => setTimeout(() => rej(new Error('voice model is taking too long')), 150000))]);
         await renderProjectVoices(project, presetForCast, (x) => { btn.textContent = `Recording voices… ${Math.round(x * 100)}%`; });
         fitScenesToVoices(project, projectLines(project, presetForCast));
-      } catch (e) { console.warn(e); }
+      } catch (e) { console.warn(e); toast('Studio voices will finish preparing when you press play.', 'info'); }
+      finally { off(); }
     }
     await saveWithThumb(project);
     sessionStorage.removeItem('as.draft');

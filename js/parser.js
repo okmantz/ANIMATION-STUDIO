@@ -3,6 +3,7 @@ import { CHARACTERS } from './characters.js';
 import { LOCATIONS, EFFECTS, LOC_BY_ID } from './world.js';
 import { uid, clone, clamp } from './util.js';
 import { autoDuration } from './engine.js';
+import { tightenScene } from './pacing.js';
 import { analyzeStory, directScene, ambienceFor, sfxCues, speechDur } from './director.js';
 
 // ---------- vocabulary ----------
@@ -606,28 +607,30 @@ function layoutScene(s, cast, index, opts, carry) {
   const story = opts.story || {};
   const rate = (opts.narrationRate || 1.06) / Math.max(0.8, Math.min(1.2, story.pace || 1));
   const lines = s.sents && s.sents.length ? s.sents : [];
-  const narration = []; let sentEndMax = t, dialogCursor = t, open = null;
+  const narration = []; let sentEndMax = t, dialogCursor = t, open = null, actEnd = t;
   const groups = lines.length ? lines.map((_, k) => s.beats.filter((b) => b.sent === k)) : [s.beats];
   if (lines.length) groups[groups.length - 1].push(...s.beats.filter((b) => b.sent == null || b.sent >= lines.length));
   const closeSent = () => {
     if (!open) return;
     const nStart = open.quoteFirst ? Math.max(open.start, dialogCursor) : open.start;
     if (open.dn) narration.push({ text: open.text, start: Math.round(nStart * 100) / 100, dur: Math.round(open.dn * 100) / 100 });
-    sentEndMax = Math.max(sentEndMax, nStart + open.dn + 0.3, dialogCursor, t); open = null;
+    sentEndMax = Math.max(sentEndMax, nStart + open.dn + 0.18, dialogCursor); actEnd = Math.max(actEnd, t); open = null;
   };
   const openSent = (k) => {
     closeSent();
-    const L = lines[k] || {}; const st = Math.max(t, sentEndMax); t = st; prevT = st;
+    const L = lines[k] || {}; const st = Math.max(sentEndMax, actEnd - 0.6); t = st; prevT = st; // actions play under the narration instead of holding it up
     const dn = L.text ? speechDur(L.text, rate) : 0;
     open = { text: L.text || '', dn, quoteFirst: L.quoteFirst, start: st };
     dialogCursor = L.quoteFirst ? st : st + dn;
     // coverage: solo & two-hander scenes get a new angle on every line, like an edited film
-    if (k > 0 && actors.length && actors.length <= 2 && L.text) {
+    if (k > 0 && actors.length && L.text) {
       const words = L.text.split(/\s+/).length;
-      const cyc = story.darkness > 0.35 ? ['medium', 'close', 'two-shot', 'extreme', 'dolly-in', 'low', 'dutch', 'close'] : actors.length > 1 ? ['two-shot', 'ots', 'medium', 'dolly-in', 'close', 'arc', 'low'] : ['medium', 'dolly-in', 'close', 'arc', 'low', 'wide'];
+      const cyc = story.darkness > 0.35 ? ['medium', 'close', 'two-shot', 'extreme', 'dolly-in', 'low', 'dutch', 'close'] : actors.length > 2 ? ['wide', 'medium', 'two-shot', 'dolly-in', 'close', 'crane', 'arc', 'low'] : actors.length > 1 ? ['two-shot', 'ots', 'medium', 'dolly-in', 'close', 'arc', 'low', 'reaction'] : ['medium', 'dolly-in', 'close', 'arc', 'low', 'wide', 'crane'];
       const first = groups[k].find((b) => b.who); const tg = (first && actorOf(first.who)) || actors[0];
       const shotId = words <= 2 ? 'extreme' : cyc[(index * 3 + k) % cyc.length];
       cams.push({ id: uid('cam'), shot: shotId, target: tg.id, start: Math.max(0, st - 0.05), dur: Math.max(1.6, dn), ease: story.darkness > 0.35 ? 0.9 : 0.6 }); shot = shotId + tg.id;
+      // long lines get a second angle half way through so the picture never sits still
+      if (dn > 4.2) { const alt = cyc[(index * 3 + k + 3) % cyc.length]; const tg2 = actors[(actors.indexOf(tg) + 1) % actors.length] || tg; cams.push({ id: uid('cam'), shot: alt === shotId ? 'dolly-in' : alt, target: tg2.id, start: Math.round((st + dn * 0.5) * 100) / 100, dur: Math.max(1.6, dn * 0.5), ease: 0.6 }); }
     }
   };
   for (let k = 0; k < groups.length; k++) {
@@ -710,7 +713,7 @@ function layoutScene(s, cast, index, opts, carry) {
     }
     clips.push(clip);
     prevT = clip.start;
-    if (!b.parallel) t = clip.start + dur + 0.15;
+    if (!b.parallel) t = clip.start + dur + 0.05;
   }
   }
   closeSent();
@@ -756,7 +759,8 @@ function layoutScene(s, cast, index, opts, carry) {
     filter: story.genre ? dir.filter : s.flashback ? 'flashback' : 'none', music, intensity: dir.intensity, ambience: ambienceFor(bg.preset, bg),
     lights: lights.some((l) => l.mode) ? lights : null, events: events.length ? events : null, sfx: sfx.length ? sfx : null, narration, camFeel: dir.camera, caption, dur: 0,
   };
-  scene.dur = Math.max(autoDuration(scene), Math.round((sentEndMax + 0.8) * 10) / 10);
+  scene.dur = Math.max(autoDuration(scene), Math.round((sentEndMax + 0.5) * 10) / 10);
+  tightenScene(scene);
   return scene;
 }
 

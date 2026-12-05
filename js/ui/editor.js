@@ -170,9 +170,9 @@ export default async function (view, [id], q) {
     html += `<i class="tl-end" style="left:${dur * pps}px"></i></div>`;
     R.forEach((r, ri) => {
       html += `<div class="tl-row" data-row="${r.kind}" data-rid="${r.id}">`;
-      if (r.kind === 'cam') for (const c of s.cams || []) { const sh = SHOTS.find((x) => x.id === c.shot); html += clipHTML('cam', c, `${sh?.icon || '🎥'} ${sh?.name || c.shot}`, 'cam'); }
-      if (r.kind === 'fx') for (const f of s.fx || []) { const e = EFFECTS[f.type]; html += clipHTML('fx', f, `${e?.emoji || '✨'} ${e?.name || f.type}`, 'fx'); }
-      if (r.kind === 'actor') for (const c of (s.clips || []).filter((c) => c.actorId === r.id)) { const m = getMotion(c.motion, App.motions); html += clipHTML('clip', c, `${m.icon || '•'} ${c.say ? '“' + esc(c.say) + '”' : esc(m.name)}${c.toX != null ? ' →' : ''}`, m.cat === 'Action' ? 'act' : m.cat === 'Expressive' ? 'exp' : c.say ? 'say' : 'move'); }
+      if (r.kind === 'cam') for (const c of s.cams || []) { const sh = SHOTS.find((x) => x.id === c.shot); html += clipHTML('cam', c, `${sh?.name || c.shot}`, 'cam'); }
+      if (r.kind === 'fx') for (const f of s.fx || []) { const e = EFFECTS[f.type]; html += clipHTML('fx', f, `${e?.name || f.type}`, 'fx'); }
+      if (r.kind === 'actor') for (const c of (s.clips || []).filter((c) => c.actorId === r.id)) { const m = getMotion(c.motion, App.motions); html += clipHTML('clip', c, `${c.say ? '“' + esc(c.say) + '”' : esc(m.name)}${c.toX != null ? ' →' : ''}`, m.cat === 'Action' ? 'act' : m.cat === 'Expressive' ? 'exp' : c.say ? 'say' : 'move'); }
       html += `</div>`;
     });
     html += `<div class="tl-playhead" data-ph><i></i></div>`;
@@ -265,7 +265,7 @@ export default async function (view, [id], q) {
   $('[data-snd]').onclick = (e) => { soundOn = !soundOn; e.currentTarget.innerHTML = icon(soundOn ? 'volume' : 'mute', 18); if (player.playing) { player.pause(); player.sound = soundOn; player.play(); } };
   $('[data-zin]').onclick = () => { pps = Math.min(240, pps * 1.3); renderTimeline(); };
   $('[data-zout]').onclick = () => { pps = Math.max(20, pps / 1.3); renderTimeline(); };
-  $('[data-preview]').onclick = () => { player.pause(); openPreview(project, 0); };
+  $('[data-preview]').onclick = () => { player.pause(); openPreview(project, 0, { onTimingChange: () => { try { refresh && refresh(); } catch (e) {} } }); };
   $('[data-export]').onclick = () => { player.pause(); openExport(project, sceneStartTime() + player.t); };
   $('[data-settings]').onclick = () => openSettings(project, (soft) => commit('settings', soft === 'soft' ? { quiet: true } : {}));
   $('[data-insp]').onclick = () => { sel = null; renderInspector(); openInspector(); };
@@ -291,7 +291,7 @@ export default async function (view, [id], q) {
     const loc = LOC_BY_ID[s.bg?.preset];
     return `${head('Scene ' + (si + 1), 'Set, mood & timing', false)}
     <label class="field"><span>Scene name</span><input class="input" data-f="s.title" value="${esc(s.title || '')}"/></label>
-    <div class="field"><span>Location</span><button class="loc-pick" data-a="loc"><span>${s.bg?.image ? '🖼️ Custom image' : (loc?.emoji || '📍') + ' ' + (loc?.name || 'Choose')}</span>${icon('right', 16)}</button></div>
+    <div class="field"><span>Location</span><button class="loc-pick" data-a="loc"><span>${s.bg?.image ? 'Custom image' : (loc?.name || 'Choose')}</span>${icon('right', 16)}</button></div>
     <div class="field"><span>Time of day</span>${seg('time', [['', 'Auto'], ...TIMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], s.bg?.time || '')}</div>
     <div class="field"><span>Weather & atmosphere</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(s.bg?.weather || 'none') === w ? 'on' : ''}" data-a="weather" data-v="${w}">${w}</button>`).join('')}</div></div>
     <div class="grid2"><label class="field"><span>Music</span><select class="input" data-f="s.music">${THEMES.filter((m) => m.id !== 'auto').map((m) => `<option value="${m.id}" ${s.music === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
@@ -304,7 +304,7 @@ export default async function (view, [id], q) {
     ${s.narration && s.narration.length ? `<label class="field"><span>Narration (one line per caption, read aloud in order)</span><textarea class="input" rows="${Math.min(8, s.narration.length + 1)}" data-f="s.narration">${esc(s.narration.map((n) => n.text).join('\n'))}</textarea></label>` : `<label class="field"><span>Narration caption</span><textarea class="input" rows="3" data-f="s.caption" placeholder="Shown at the bottom of the screen">${esc(s.caption || '')}</textarea></label>`}
     <label class="field"><span>Title card text</span><input class="input" data-f="s.titleCard" value="${esc(s.titleCard?.text || '')}" placeholder="Big centred text (optional)"/></label>
     <div class="field"><span>Duration</span><label class="toggle"><input type="checkbox" data-f="s.autoDur" ${s.autoDur !== false ? 'checked' : ''}/><span></span>Fit to actions automatically</label>${s.autoDur === false ? slider('sdur', 'Length (s)', sceneDuration(s), 1, 60, 0.5) : ''}</div>
-    <div class="field"><span>In this scene</span><div class="mini-list">${s.actors.map((a) => { const cm = castMember(project, a.castId); return `<button data-a="selactor" data-v="${a.id}"><span class="mt" data-thumb="${a.castId}"></span>${esc(cm?.name || '?')}</button>`; }).join('')}${(s.props || []).map((p) => `<button data-a="selprop" data-v="${p.id}"><span class="mt">${PROPS[p.type]?.emoji || '▫️'}</span>${PROPS[p.type]?.name || p.type}</button>`).join('')}<button data-a="addactor" class="ghost">${icon('plus', 14)}Character</button><button data-a="addprop" class="ghost">${icon('plus', 14)}Prop</button></div></div>
+    <div class="field"><span>In this scene</span><div class="mini-list">${s.actors.map((a) => { const cm = castMember(project, a.castId); return `<button data-a="selactor" data-v="${a.id}"><span class="mt" data-thumb="${a.castId}"></span>${esc(cm?.name || '?')}</button>`; }).join('')}${(s.props || []).map((p) => `<button data-a="selprop" data-v="${p.id}"><span class="mt">${icon('layers', 14)}</span>${PROPS[p.type]?.name || p.type}</button>`).join('')}<button data-a="addactor" class="ghost">${icon('plus', 14)}Character</button><button data-a="addprop" class="ghost">${icon('plus', 14)}Prop</button></div></div>
     <div class="insp-actions"><button class="btn soft sm" data-a="dupscene">${icon('copy', 15)}Duplicate scene</button><button class="btn ghost sm danger" data-a="delscene">${icon('trash', 15)}Delete scene</button></div>`;
   }
   function actorInsp(s, a) {
@@ -324,8 +324,8 @@ export default async function (view, [id], q) {
   }
   function clipInsp(s, c) {
     const a = s.actors.find((x) => x.id === c.actorId); const cm = a && castMember(project, a.castId); const m = getMotion(c.motion, App.motions);
-    return `${head(`${m.icon || ''} ${esc(m.name)}`, esc(cm?.name || ''))}
-    <div class="field"><span>Movement</span><button class="loc-pick" data-a="motion"><span>${m.icon || ''} ${esc(m.name)}</span>${icon('right', 16)}</button></div>
+    return `${head(`${esc(m.name)}`, esc(cm?.name || ''))}
+    <div class="field"><span>Movement</span><button class="loc-pick" data-a="motion"><span>${esc(m.name)}</span>${icon('right', 16)}</button></div>
     ${timing(c, sceneDuration(s))}
     <div class="field"><span>Travel</span><label class="toggle"><input type="checkbox" data-f="c.travel" ${c.toX != null ? 'checked' : ''}/><span></span>Move across the stage</label>${c.toX != null ? slider('tox', 'Ends at', c.toX, -0.3, 1.3, 0.01) : ''}</div>
     <div class="field"><span>Facing</span>${seg('cfacing', [['', 'Auto'], ['1', '→ Right'], ['-1', '← Left']], c.facing || '')}</div>
@@ -336,8 +336,8 @@ export default async function (view, [id], q) {
   }
   function fxInsp(s, f) {
     const e = EFFECTS[f.type];
-    return `${head(`${e?.emoji || ''} ${e?.name || f.type}`, 'Visual effect')}
-    <div class="field"><span>Effect</span>${catGrid(EFFECTS, FX_CATS, (k, v) => `<button class="${k === f.type ? 'on' : ''}" data-a="fxtype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, '')}</div>
+    return `${head(`${e?.name || f.type}`, 'Visual effect')}
+    <div class="field"><span>Effect</span>${catGrid(EFFECTS, FX_CATS, (k, v) => `<button class="${k === f.type ? 'on' : ''}" data-a="fxtype" data-v="${k}">${icon('sparkles', 18)}${v.name}</button>`, '')}</div>
     ${timing(f, sceneDuration(s))}
     <label class="field"><span>Attach to</span><select class="input" data-f="f.actorId"><option value="">Free position</option>${s.actors.map((a) => `<option value="${a.id}" ${f.actorId === a.id ? 'selected' : ''}>${esc(castMember(project, a.castId)?.name || '?')}</option>`).join('')}</select></label>
     ${!f.actorId ? slider('fx', 'Horizontal', f.x ?? 0.5, 0, 1, 0.01) + slider('fy', 'Vertical', f.y ?? 0.6, 0, 1, 0.01) : ''}
@@ -346,7 +346,7 @@ export default async function (view, [id], q) {
   }
   function camInsp(s, c) {
     return `${head('Camera move', 'Shots blend smoothly into each other')}
-    <div class="field"><span>Shot</span><div class="tile-grid">${SHOTS.map((x) => `<button class="${x.id === c.shot ? 'on' : ''}" data-a="shot" data-v="${x.id}"><span>${x.icon}</span>${x.name}</button>`).join('')}</div></div>
+    <div class="field"><span>Shot</span><div class="tile-grid">${SHOTS.map((x) => `<button class="${x.id === c.shot ? 'on' : ''}" data-a="shot" data-v="${x.id}">${icon('camera', 18)}${x.name}</button>`).join('')}</div></div>
     <label class="field"><span>Focus on</span><select class="input" data-f="cam.target"><option value="">First character</option>${s.actors.map((a) => `<option value="${a.id}" ${c.target === a.id ? 'selected' : ''}>${esc(castMember(project, a.castId)?.name || '?')}</option>`).join('')}</select></label>
     ${timing(c, sceneDuration(s))}
     ${c.shot !== 'shake' ? slider('ease', 'Blend time', c.ease ?? 0.5, 0, 2, 0.05) : ''}
@@ -354,8 +354,8 @@ export default async function (view, [id], q) {
   }
   function propInsp(s, p) {
     const d = PROPS[p.type];
-    return `${head(`${d?.emoji || ''} ${d?.name || p.type}`, 'Prop')}
-    <div class="field"><span>Type</span>${catGrid(PROPS, PROP_CATS, (k, v) => `<button class="${k === p.type ? 'on' : ''}" data-a="proptype" data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, '')}</div>
+    return `${head(`${d?.name || p.type}`, 'Prop')}
+    <div class="field"><span>Type</span>${catGrid(PROPS, PROP_CATS, (k, v) => `<button class="${k === p.type ? 'on' : ''}" data-a="proptype" data-v="${k}">${icon('layers', 18)}${v.name}</button>`, '')}</div>
     ${slider('px', 'Horizontal', p.x, -0.2, 1.2, 0.01)}${slider('py', 'Vertical', p.y ?? GROUND, 0.3, 1.05, 0.01)}${slider('ps', 'Size', p.s || 1, 0.2, 3, 0.05)}
     <div class="toggles"><label class="toggle"><input type="checkbox" data-f="p.flip" ${p.flip ? 'checked' : ''}/><span></span>Mirror</label><label class="toggle"><input type="checkbox" data-f="p.front" ${p.front ? 'checked' : ''}/><span></span>In front of characters</label></div>
     <div class="insp-actions"><button class="btn soft sm" data-a="dupitem">${icon('copy', 15)}Duplicate</button><button class="btn ghost sm danger" data-a="delitem">${icon('trash', 15)}Delete</button></div>`;
@@ -512,21 +512,21 @@ export default async function (view, [id], q) {
     };
   }
   function addFx() {
-    const sh = sheet({ title: 'Add an effect', body: catGrid(EFFECTS, FX_CATS, (k, v) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, 'big') });
+    const sh = sheet({ title: 'Add an effect', body: catGrid(EFFECTS, FX_CATS, (k, v) => `<button data-v="${k}">${icon('sparkles', 20)}${v.name}</button>`, 'big') });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; sh.close();
       const s = scene(); const aid = sel?.kind === 'actor' ? sel.id : sel?.kind === 'clip' ? findItem('clip', sel.id)?.actorId : null;
       const f = { id: uid('fx'), type: b.dataset.v, start: Math.round(player.t * 10) / 10, dur: EFFECTS[b.dataset.v].dur, actorId: ['explosion', 'lightning', 'confetti', 'rainbow'].includes(b.dataset.v) ? null : aid, x: 0.5, y: b.dataset.v === 'rainbow' ? 0.75 : 0.6, s: 1 };
       s.fx.push(f); sel = { kind: 'fx', id: f.id }; commit('addfx'); };
   }
   function addCam() {
-    const sh = sheet({ title: 'Add a camera move', body: `<div class="tile-grid big">${SHOTS.map((x) => `<button data-v="${x.id}"><span>${x.icon}</span>${x.name}</button>`).join('')}</div>` });
+    const sh = sheet({ title: 'Add a camera move', body: `<div class="tile-grid big">${SHOTS.map((x) => `<button data-v="${x.id}">${icon('camera', 20)}${x.name}</button>`).join('')}</div>` });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; sh.close();
       const s = scene(); const target = sel?.kind === 'actor' ? sel.id : sel?.kind === 'clip' ? findItem('clip', sel.id)?.actorId : s.actors[0]?.id || null;
       const c = { id: uid('cam'), shot: b.dataset.v, target, start: Math.round(player.t * 10) / 10, dur: b.dataset.v === 'shake' ? 0.8 : 2.5 };
       s.cams.push(c); sel = { kind: 'cam', id: c.id }; commit('addcam'); };
   }
   function addProp() {
-    const sh = sheet({ title: 'Add a prop', body: catGrid(PROPS, PROP_CATS, (k, v) => `<button data-v="${k}"><span>${v.emoji}</span>${v.name}</button>`, 'big') });
+    const sh = sheet({ title: 'Add a prop', body: catGrid(PROPS, PROP_CATS, (k, v) => `<button data-v="${k}">${icon('sparkles', 20)}${v.name}</button>`, 'big') });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; sh.close();
       const s = scene(); const p = { id: uid('prop'), type: b.dataset.v, x: 0.5, y: GROUND, s: 1, flip: false, front: false }; (s.props = s.props || []).push(p); sel = { kind: 'prop', id: p.id }; commit('addprop'); toast('Drag the prop on the stage to place it'); };
   }
@@ -540,7 +540,7 @@ export default async function (view, [id], q) {
     const cats = {};
     for (const m of MOTIONS.filter((m) => !m.alias)) (cats[m.cat] = cats[m.cat] || []).push(m);
     if (App.motions.length) cats['My motions'] = App.motions;
-    const sh = sheet({ title: 'Choose a movement', body: Object.entries(cats).map(([c, list]) => `<h4 class="sub">${c}</h4><div class="tile-grid">${list.map((m) => `<button data-v="${m.id}"><span>${m.icon || '🎞️'}</span>${esc(m.name)}</button>`).join('')}</div>`).join('') + `<a class="btn ghost block" href="#/motions/new">${icon('plus', 16)}Create a custom motion</a>` });
+    const sh = sheet({ title: 'Choose a movement', body: Object.entries(cats).map(([c, list]) => `<h4 class="sub">${c}</h4><div class="tile-grid">${list.map((m) => `<button data-v="${m.id}">${icon('move', 18)}${esc(m.name)}</button>`).join('')}</div>`).join('') + `<a class="btn ghost block" href="#/motions/new">${icon('plus', 16)}Create a custom motion</a>` });
     sh.body.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { sh.close(); cb(b.dataset.v); } };
   }
 

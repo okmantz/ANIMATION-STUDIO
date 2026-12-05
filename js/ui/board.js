@@ -46,13 +46,15 @@ export default async function (view, [id]) {
     onState: (p) => { view.querySelector('[data-pp]').innerHTML = icon(p ? 'pause' : 'play'); view.querySelector('[data-bigplay]').hidden = p; },
   });
   const fit = () => { const r = stage.getBoundingClientRect(); const w = Math.min(r.width, (window.innerHeight * 0.62 * W) / H); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round((w * H) / W * dpr); cv.style.width = w + 'px'; cv.style.height = (w * H) / W + 'px'; player.draw(); };
-  player.setProject(project, App.motions); player.t = Math.min(1.5, totalDuration(project)); fit();
+  player.setProject(project, App.motions); player.t = Math.min(1.2, totalDuration(project)); fit();
   addEventListener('resize', fit);
-  view.querySelector('[data-pp]').onclick = view.querySelector('[data-bigplay]').onclick = () => player.toggle();
-  cv.onclick = () => player.toggle();
+  // playing opens the theatre player: full screen, studio voices prepared, real scrubbing
+  const theatre = () => { player.pause(); openPreview(project, player.t >= totalDuration(project) - 0.2 ? 0 : player.t, { onTimingChange: () => refresh(), onClose: (t) => { player.t = t; player.draw(); } }); };
+  view.querySelector('[data-pp]').onclick = view.querySelector('[data-bigplay]').onclick = theatre;
+  cv.onclick = theatre;
   view.querySelector('[data-scrub]').oninput = (e) => player.seek(+e.target.value);
   const snd = view.querySelector('[data-snd]'); snd.onclick = () => { player.sound = !player.sound; snd.innerHTML = icon(player.sound ? 'volume' : 'mute'); if (player.playing) { player.pause(); player.play(); } };
-  view.querySelector('[data-max]').onclick = () => { player.pause(); openPreview(project, player.t); };
+  view.querySelector('[data-max]').onclick = theatre;
   view.querySelector('[data-export]').onclick = () => { player.pause(); openExport(project, player.t); };
   view.querySelector('[data-settings]').onclick = () => openSettings(project, (soft) => { save(); if (soft !== 'soft') { player.voices = project.voices !== false; if (project.mix) audio.setVolumes(project.mix.music, project.mix.sfx, project.mix.amb); refresh(); } });
   const title = view.querySelector('[data-title]');
@@ -74,7 +76,7 @@ export default async function (view, [id]) {
       card.innerHTML = `<div class="sc-thumb" style="aspect-ratio:${w2}/${h2}"><canvas width="${480}" height="${Math.round((480 * h2) / w2)}"></canvas><span class="sc-num">${i + 1}</span><span class="dur">${sceneDuration(s).toFixed(1)}s</span>
         <button class="sc-play" data-play aria-label="Play scene">${icon('play', 22)}</button></div>
         <div class="sc-body"><h3 contenteditable="true" spellcheck="false" data-st>${esc(s.titleCard ? s.titleCard.text : s.title)}</h3>
-        <div class="sc-tags"><button class="tag" data-loc>${loc ? loc.emoji + ' ' + loc.name : s.bg?.image ? '🖼️ Custom image' : '📍 Location'}</button>${s.filter && s.filter !== 'none' ? `<span class="tag">${esc(s.filter)}</span>` : ''}${s.titleCard ? '<span class="tag">Title card</span>' : ''}</div>
+        <div class="sc-tags"><button class="tag" data-loc>${icon(s.bg?.image ? 'image' : 'map', 14)}<span>${loc ? esc(loc.name) : s.bg?.image ? 'Custom image' : 'Location'}</span></button>${s.filter && s.filter !== 'none' ? `<span class="tag">${esc(s.filter)}</span>` : ''}${s.titleCard ? '<span class="tag">Title card</span>' : ''}</div>
         <ul class="beats">${beats(project, s)}</ul></div>
         <div class="sc-actions"><a class="btn soft sm" href="#/p/${project.id}/edit?s=${i}">${icon('edit', 15)}Edit</a>
         <button class="icon-btn sm" data-left title="Move earlier" ${i === 0 ? 'disabled' : ''}>${icon('left', 16)}</button><button class="icon-btn sm" data-right title="Move later" ${i === project.scenes.length - 1 ? 'disabled' : ''}>${icon('right', 16)}</button>
@@ -137,7 +139,7 @@ export function beats(project, s) {
   for (const c of clips) {
     const a = s.actors.find((x) => x.id === c.actorId); const cm = a && project.cast.find((x) => x.id === a.castId);
     const m = getMotion(c.motion, App.motions);
-    out.push(`<li><span class="bi">${m.icon || '•'}</span><b>${esc(cm?.name || '?')}</b> ${c.say ? `says <q>${esc(c.say.length > 46 ? c.say.slice(0, 44) + '…' : c.say)}</q>` : esc(m.name.toLowerCase()) + (c.toX != null ? (c.toX < 0 || c.toX > 1 ? ' away' : ' →') : '')}</li>`);
+    out.push(`<li><span class="bi"></span><b>${esc(cm?.name || '?')}</b> ${c.say ? `says <q>${esc(c.say.length > 46 ? c.say.slice(0, 44) + '…' : c.say)}</q>` : esc(m.name.toLowerCase()) + (c.toX != null ? (c.toX < 0 || c.toX > 1 ? ' away' : ' →') : '')}</li>`);
   }
   if ((s.clips || []).length > 6) out.push(`<li class="muted">+ ${s.clips.length - 6} more</li>`);
   if (!out.length && s.titleCard) out.push(`<li class="muted">${esc(s.titleCard.sub || 'Title card')}</li>`);
@@ -148,7 +150,7 @@ export function beats(project, s) {
 export function pickLocation(onPick) {
   const s = sheet({ title: 'Choose a location', body: `${App.locs.length ? `<h4 class="sub">My locations</h4><div class="loc-grid" data-mine></div>` : ''}<h4 class="sub">Painted landscapes</h4><div class="loc-grid" data-painted></div><h4 class="sub">Illustrated sets</h4><div class="loc-grid" data-pre></div>
     <label class="btn soft block">${icon('image', 16)}Use my own background image<input type="file" accept="image/*" hidden data-img/></label>` });
-  const tile = (name, emoji, draw, onClick) => { const b = document.createElement('button'); b.className = 'loc-tile'; b.innerHTML = `<canvas width="240" height="135"></canvas><span>${emoji || ''} ${esc(name)}</span>`; draw(b.querySelector('canvas')); b.onclick = () => { s.close(); onClick(); }; return b; };
+  const tile = (name, emoji, draw, onClick) => { const b = document.createElement('button'); b.className = 'loc-tile'; b.innerHTML = `<canvas width="240" height="135"></canvas><span>${esc(name)}</span>`; draw(b.querySelector('canvas')); b.onclick = () => { s.close(); onClick(); }; return b; };
   import('./common.js').then(({ locThumb }) => {
     const pre = s.body.querySelector('[data-pre]');
     const painted = s.body.querySelector('[data-painted]');
@@ -157,7 +159,7 @@ export function pickLocation(onPick) {
       else pre.appendChild(tile(l.name, l.emoji, (c) => locThumb(c, { preset: l.id }, [], 1), () => onPick({ preset: l.id, time: null, weather: null })));
     }
     const mine = s.body.querySelector('[data-mine]');
-    if (mine) for (const l of App.locs) mine.appendChild(tile(l.name, '⭐', (c) => locThumb(c, l.data.bg, l.data.props || [], 1), () => onPick(clone(l.data.bg), clone(l.data.props || []).map((p) => ({ ...p, id: uid('prop') })))));
+    if (mine) for (const l of App.locs) mine.appendChild(tile(l.name, '', (c) => locThumb(c, l.data.bg, l.data.props || [], 1), () => onPick(clone(l.data.bg), clone(l.data.props || []).map((p) => ({ ...p, id: uid('prop') })))));
   });
   s.body.querySelector('[data-img]').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;

@@ -52,6 +52,20 @@ export const THEMES = [
   { id: 'hype', name: 'Hype — electronic', group: 'Modern' },
   { id: 'bouncy', name: 'Bouncy — kids show', group: 'Light' },
   { id: 'sneaky', name: 'Sneaky — tiptoe', group: 'Light' },
+  { id: 'cinepiano', name: 'Cinematic piano — modern & emotional', group: 'Emotional' },
+  { id: 'hope', name: 'Hope — rising orchestra', group: 'Cinematic' },
+  { id: 'sunrise', name: 'Sunrise — open & bright', group: 'Cinematic' },
+  { id: 'battle', name: 'Battle — full orchestra & choir', group: 'Cinematic' },
+  { id: 'dreamy', name: 'Dreamy — ambient pads', group: 'Electronic' },
+  { id: 'magicforest', name: 'Enchanted forest', group: 'Worlds' },
+  { id: 'arabian', name: 'Desert nights', group: 'Worlds' },
+  { id: 'celtic', name: 'Celtic — fiddle & harp', group: 'Worlds' },
+  { id: 'spy', name: 'Spy — cool & stealthy', group: 'Modern' },
+  { id: 'heist', name: 'Heist — slick groove', group: 'Modern' },
+  { id: 'cyber', name: 'Cyberpunk — dark synth', group: 'Electronic' },
+  { id: 'storytime', name: 'Storytime — gentle & warm', group: 'Light' },
+  { id: 'victory', name: 'Victory fanfare', group: 'Cinematic' },
+  { id: 'nocturne', name: 'Nocturne — night piano', group: 'Emotional' },
 ];
 export const MOODS = THEMES.filter((t) => t.id !== 'auto'); // legacy export used by older UI
 
@@ -104,6 +118,20 @@ const T = {
   hype: { bpm: 126, root: 45, scale: 'minor', prog: [0, 5, 2, 6], drums: 'edm', bass: 'pump', pad: 'supersaw', arp: 'saw', melody: 'synth', swell: 1 },
   bouncy: { bpm: 128, root: 60, scale: 'major', prog: [0, 3, 4, 0], uke: 1, glock: 1, drums: 'pop', bass: 'root', melody: 'whistle' },
   sneaky: { bpm: 100, root: 48, scale: 'minor', prog: [0, 0, 5, 4], pizz: 1, bass: 'sneak', melody: 'clarinet', sparse: 1 },
+  cinepiano: { bpm: 74, root: 57, scale: 'minor', prog: [5, 3, 0, 4], piano: 'arp', strings: 'swell', pad: 'air', melody: 'piano', motif: 'slow', bass: 'root' },
+  hope: { bpm: 86, root: 55, scale: 'major', prog: [0, 4, 5, 3, 0, 4, 3, 4], strings: 'ostinato', pad: 'choir', melody: 'horn', bass: 'root', timp: 1, swell: 1, piano: 'arp', wide: 1, motif: 'anthem' },
+  sunrise: { bpm: 92, root: 57, scale: 'lydian', prog: [0, 1, 5, 4], piano: 'arp', arp: 'bell', strings: 'swell', pad: 'warm', melody: 'flute', bass: 'root', drums: 'light', motif: 'lyric' },
+  battle: { bpm: 140, root: 45, scale: 'harm', prog: [0, 5, 6, 4], drums: 'taikoBig', strings: 'ostinato', pad: 'choir', melody: 'horn', bass: 'eighths', braam: 1, timp: 1, swell: 1, wide: 1, motif: 'anthem' },
+  dreamy: { bpm: 70, root: 52, scale: 'lydian', prog: [0, 3, 1, 4], pad: 'air', arp: 'bell', piano: 'lofi', bell: 0.5, drone: 0.3, melody: 'flute', motif: 'slow' },
+  magicforest: { bpm: 88, root: 62, scale: 'dorian', prog: [0, 6, 3, 0], harp: 1, pad: 'air', strings: 'swell', melody: 'recorder', glock: 1, bell: 0.4, motif: 'lyric' },
+  arabian: { bpm: 96, root: 50, scale: 'harm', prog: [0, 1, 0, 6], koto: 1, drums: 'frame', melody: 'shaku', drone: 0.5, bass: 'drone', motif: 'ornate' },
+  celtic: { bpm: 118, root: 50, scale: 'dorian', prog: [0, 6, 3, 4], harp: 1, melody: 'fiddle', drums: 'frame', bass: 'drone', drone: 0.25, sixeight: 1, motif: 'jig' },
+  spy: { bpm: 108, root: 52, scale: 'harm', prog: [0, 0, 5, 4], twang: 1, bass: 'sneak', drums: 'swing', melody: 'sax', brush: 1, motif: 'cool' },
+  heist: { bpm: 114, root: 50, scale: 'dorian', prog: [0, 3, 0, 4], bass: 'funk', drums: 'lofi', piano: 'jazz', melody: 'synth', pulse: 'ostinato', motif: 'cool' },
+  cyber: { bpm: 118, root: 45, scale: 'phryg', prog: [0, 1, 5, 0], drums: 'synth', bass: 'pump', arp: 'saw', pad: 'supersaw', melody: 'synth', pulse: 'low', motif: 'cool' },
+  storytime: { bpm: 84, root: 60, scale: 'major', prog: [0, 3, 4, 0, 5, 3, 1, 4], harp: 1, pizz: 1, pad: 'warm', melody: 'clarinet', bass: 'root', glock: 1, motif: 'lyric' },
+  victory: { bpm: 104, root: 55, scale: 'major', prog: [0, 3, 4, 0], drums: 'big', melody: 'horn', strings: 'ostinato', pad: 'choir', bass: 'root', timp: 1, glock: 1, wide: 1, motif: 'anthem' },
+  nocturne: { bpm: 62, root: 56, scale: 'minor', prog: [0, 3, 5, 4], piano: 'arp', pad: 'air', melody: 'piano', motif: 'slow', strings: 'swell' },
   synthwave: { bpm: 104, root: 45, scale: 'minor', prog: [0, 5, 2, 6], drums: 'synth', bass: 'eighths', arp: 'saw', pad: 'warm', melody: 'synth' },
 };
 const LEGACY = { adventure: 'adventure', happy: 'happy', calm: 'calm', epic: 'epic', mystery: 'mystery', sad: 'sad', funky: 'funky' };
@@ -187,7 +215,7 @@ export class AudioEngine {
     if (intensity != null) this.setIntensity(intensity);
     if (mood === this.mood && this.sched) return;
     this.stopMusic(1.6);
-    this.mood = mood;
+    this.mood = mood; this.motif = null;
     if (!mood || mood === 'none' || !T[mood]) return;
     const ctx = this.ensure(); if (!ctx) return;
     const cfg = T[mood]; const step = 60 / cfg.bpm / 4;
@@ -223,6 +251,7 @@ export class AudioEngine {
     const bar = Math.floor(n / 16), s = n % 16; const deg = cfg.prog[bar % cfg.prog.length]; const ch = this.chord(cfg, sc, deg, 4); const R = cfg.root; const I = this.intensity;
     const rnd = (k) => { const x = Math.sin((n + k) * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); };
     const tail = this.verbIn;
+    const tH = t; t = t + (rnd(40) - 0.5) * 0.01; // human feel (drums below use the grid)
     // pads
     if (cfg.pad && s === 0 && (!cfg.sparse || bar % 2 === 0)) {
       const len = step * (cfg.sparse ? 32 : 16);
@@ -247,7 +276,7 @@ export class AudioEngine {
     if (cfg.cluster && s === 0 && bar % 2 === 1) { for (const iv of [0, 1, 6]) this.tone(mtof(R + 12 + iv), t, step * 14, 'sawtooth', 0.016, L.mid, step * 8, step * 6, 900, 9); }
     if (cfg.swell && s === 8 && bar % 4 === 3) this.riser(t, step * 8, L.top, 0.05);
     // strings
-    if (cfg.strings === 'swell' && s === 0) for (const iv of ch.slice(0, 3)) this.tone(mtof(R + 12 + iv), t, step * 16, 'sawtooth', 0.022, L.mid, step * 6, step * 6, 1600, 7);
+    if (cfg.strings === 'swell' && s === 0) for (const [k, iv] of ch.slice(0, 3).entries()) for (const dt of [-7, 6]) this.tone(mtof(R + 12 + iv), t, step * 16, 'sawtooth', 0.014, this.side(L.mid, (k - 1) * 0.6), step * 6, step * 6, 1500 + I * 900, 4, dt);
     if (cfg.strings === 'trem' && s % 1 === 0) this.tone(mtof(R + 12 + ch[s % 2 ? 2 : 1] + (bar % 2)), t, step * 0.9, 'sawtooth', 0.012, L.mid, 0.01, step * 0.4, 1400);
     if (cfg.strings === 'stab' && (s === 0 || s === 3 || s === 10)) for (const iv of [0, 1, 6]) this.tone(mtof(R + 24 + iv), t, step * 1.2, 'sawtooth', 0.025, L.top, 0.005, 0.25, 2600);
     if (cfg.strings === 'ostinato') { const iv = [0, 2, 1, 2][Math.floor(s / 2) % 4]; if (s % 2 === 0) this.tone(mtof(R + 12 + ch[iv]), t, step * 1.6, 'sawtooth', 0.02, L.mid, 0.01, 0.12, 2000); }
@@ -284,13 +313,22 @@ export class AudioEngine {
     if (cfg.bass === 'pump' && s % 2 === 0) { const v = s % 4 === 0 ? 0.03 : 0.08; this.tone(mtof(R - 12 + ch[0]), t, step * 1.5, 'sawtooth', v, L.base, 0.02, 0.06, 900); }
     if (cfg.bass === 'sneak' && s % 4 === 0) this.pluck(mtof(R - 12 + [0, 3, 5, 6][s / 4] + ch[0]), t, L.base, 0.16);
     // melody — motif generated per theme, repeats every 2 bars with variation
-    if (cfg.melody && I > 0.25 && [0, 4, 6, 10, 12].includes(s) && rnd(10 + (bar % 2)) < 0.75) {
-      const deg2 = deg + [0, 2, 4, 1, 2][[0, 4, 6, 10, 12].indexOf(s)] + (bar % 2) * (s === 12 ? 1 : 0);
-      const iv = sc[((deg2 % 7) + 7) % 7] + 12 * Math.floor(deg2 / 7);
-      this.lead(cfg.melody, mtof(R + 24 + iv - (['cello', 'horn'].includes(cfg.melody) ? 12 : 0)), t, step * (s === 12 ? 4 : 2) * (cfg.sixeight ? 1.2 : 1), this.side(L.top, 0.15));
-      // phrase ending: a cadence note on the last bar of every 4
+    // melody: a real motif (written once per cue) that repeats, answers itself and resolves every 4 bars
+    if (cfg.melody && I > 0.22) {
+      const M = this.motif || (this.motif = makeMotif(cfg, seed));
+      const phraseBar = bar % 4; const src = phraseBar === 1 || phraseBar === 3 ? M.b : M.a;
+      const ev = src[s];
+      if (ev && !(cfg.sparse && phraseBar === 2 && s > 8)) {
+        let d2 = ev.d + (phraseBar === 2 ? M.lift : 0);
+        if (phraseBar === 3 && s >= 12) d2 = 0; // cadence lands on the chord root
+        const deg2 = deg + d2; const iv = sc[((deg2 % 7) + 7) % 7] + 12 * Math.floor(deg2 / 7);
+        const low = ['cello', 'horn'].includes(cfg.melody) ? 12 : 0;
+        const len = phraseBar === 3 && s >= 12 ? step * 6 : step * ev.len;
+        this.lead(cfg.melody, mtof(R + 24 + iv - low), t + (cfg.motif === 'cool' && s % 4 === 2 ? step * 0.12 : 0), len * (cfg.sixeight ? 1.15 : 1), this.side(L.top, 0.15), ev.v);
+      }
     }
     // drums
+    t = tH;
     const d = cfg.drums;
     if (d) {
       if (d === 'taiko') { if (s === 0 || s === 6 || s === 10) this.kick(t, L.perc, 0.7, 70); if (s === 12) this.noiseHit(t, L.perc, 0.2, 0.25, 'bandpass', 300, 1); }
@@ -323,13 +361,15 @@ export class AudioEngine {
     const ctx = this.ctx; const g = ctx.createGain(); g.connect(dest);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.6);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(900, t + 0.8); lp.connect(g);
-    for (const [m, v, ty] of [[1, 1, 'triangle'], [2, 0.25, 'sine'], [3, 0.08, 'sine']]) { const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f * m; const og = ctx.createGain(); og.gain.value = v; o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.7); }
+    for (const [m, v, ty, dt] of [[1, 1, 'triangle', -3], [1, 0.5, 'sine', 4], [2, 0.25, 'sine', 0], [3, 0.08, 'sine', 0], [4.02, 0.035, 'sine', 0]]) { const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f * m; o.detune.value = dt; const og = ctx.createGain(); og.gain.value = v; o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.7); }
+    g.connect(this.verbIn);
   }
   bell(f, t, dest, vol) {
     const ctx = this.ctx; for (const [m, v, d] of [[1, 1, 1.6], [2.76, 0.35, 0.7], [5.4, 0.12, 0.35]]) { const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * m; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + 0.05); }
   }
   pluck(f, t, dest, vol) { this.tone(f, t, 0.05, 'triangle', vol, dest, 0.002, 0.22, 1800); }
-  lead(kind, f, t, dur, dest) {
+  lead(kind, f, t, dur, dest, vel = 1) {
+    if (vel !== 1) { const g = this.ctx.createGain(); g.gain.value = vel; g.connect(dest); dest = g; }
     if (kind === 'piano') return this.piano(f, t, dur, dest, 0.06);
     if (kind === 'flute') return this.vibrato(f, t, dur, 'sine', 0.045, dest, 4000);
     if (kind === 'clarinet') return this.vibrato(f, t, dur, 'square', 0.022, dest, 1600);
@@ -564,6 +604,28 @@ export class AudioEngine {
       case 'stinger': case 'hit-dark': { this.kick(t, d, 1, 28); for (const iv of [0, 1, 6, 12]) this.tone(mtof(38 + iv), t, 1.4, 'sawtooth', 0.05, d, 0.005, 1.2, 1500); this.noiseHit(t, V, 0.5, 2, 'lowpass', 900); break; }
     }
   }
+}
+// A short melodic idea per cue: rhythm template by character, contour by seeded random walk.
+// a = statement (bars 1 & 3), b = answer (bars 2 & 4). Each event: { d: scale-degree offset from the chord root, len: steps, v: velocity }
+function makeMotif(cfg, seed) {
+  let x = seed * 9301 + 49297; const R = () => { x = (x * 9301 + 49297) % 233280; return x / 233280; };
+  const RH = {
+    anthem: [[0, 4], [4, 2], [6, 2], [8, 6], [14, 2]], lyric: [[0, 3], [3, 1], [4, 4], [8, 2], [10, 2], [12, 4]],
+    slow: [[0, 6], [6, 2], [8, 8]], jig: [[0, 2], [2, 1], [3, 1], [4, 2], [6, 2], [8, 2], [10, 1], [11, 1], [12, 4]],
+    cool: [[0, 2], [3, 1], [6, 2], [10, 3], [14, 2]], ornate: [[0, 3], [3, 1], [4, 1], [5, 1], [6, 4], [12, 4]],
+  };
+  const fast = cfg.bpm >= 118, slow = cfg.bpm <= 76;
+  const rh = RH[cfg.motif] || (slow ? RH.slow : fast ? RH.jig : RH.lyric);
+  const line = (start, endTo) => {
+    const out = new Array(16).fill(null); let d = start;
+    rh.forEach(([st, len], i) => {
+      if (i > 0) { const stepD = R() < 0.6 ? (R() < 0.5 ? 1 : -1) : (R() < 0.5 ? 2 : -2); d = Math.max(-2, Math.min(6, d + stepD)); }
+      if (i === rh.length - 1 && endTo != null) d = endTo;
+      out[st] = { d, len, v: i === 0 ? 1 : 0.8 + R() * 0.2 };
+    });
+    return out;
+  };
+  return { a: line(R() < 0.5 ? 2 : 4, 1), b: line(R() < 0.5 ? 4 : 2, 0), lift: R() < 0.5 ? 2 : 1 };
 }
 function layerLevel(k, i) {
   if (k === 'base') return 0.85 + i * 0.15;

@@ -77,3 +77,14 @@ Name characters ("a knight named Leo"), say where things happen ("in the dark fo
 **Cinematography.** New shots: establishing shot, two-shot, over-the-shoulder, dolly-in, crane, dutch angle, arc and reaction cut. The engine uses rule-of-thirds look-room, camera roll and a subtle ambient camera drift, with tighter dialogue coverage and faster cutting.
 
 **App.** Premium visual polish, mobile bottom-sheet dialogs, bigger tap targets and a smoother Characters page.
+
+## v5 — Cinema update
+
+- **Theatre player** — full-screen and mobile-first. A full-width scrubber with scene markers lets you tap or drag to any moment. Tap to show controls, double-tap left/right to skip 5 s. Real fullscreen with landscape lock; keyboard shortcuts (space, ←/→, F, M).
+- **Studio voices by default** — Kokoro neural voices are prepared automatically (one-time download, then cached). The narrator and main roles use the highest-rated voices, each character gets a distinct voice, pitch shifts are gentler and abbreviations are read naturally.
+- **Pacing engine** (`js/pacing.js`) — actions play under the narration instead of holding it up. Dead air between lines shrinks to a short breath, and scenes end right after their last line.
+- **Captions & bubbles** — long lines split into synced 2–3-line pages that always fit inside their shape. New premium styles: *Premium card*, *Cinematic glass* and *Minimal* bubbles, plus *Studio subtitle* and *Floating card* captions (now the automatic default).
+- **Score** — motif-based melodies that repeat, answer and resolve every phrase. Warmer piano, ensemble strings, a human feel and 14 new themes (Cinematic piano, Hope, Sunrise, Battle, Dreamy, Enchanted forest, Desert nights, Celtic, Spy, Heist, Cyberpunk, Storytime, Victory, Nocturne). The director now picks from these based on each scene's mood and the story's world.
+- **Art** — 80 new cut-out characters (Adventure Cast, Toon Cast), 78 new painted backdrops and 32 props.
+- **Camera** — every line gets coverage, ensembles included. Long lines get a second angle so shots never sit still.
+- **UI** — no emojis in the interface. Chips wrap instead of being cut off, page headers stack on phones, and the service worker keeps downloaded voices across updates.

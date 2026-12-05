@@ -3,64 +3,74 @@
 // lines carry emotion (pace, pitch, loudness, whisper/shout treatment) and scenes are re-timed to
 // the real length of every spoken line, so nothing is cut off and nothing drags.
 import { VOICE_BY_ID } from './director.js';
+import { tightenScene } from './pacing.js';
 
 // ---------------------------------------------------------------- voice catalogue
 // v = Kokoro voice, speed = speaking pace, rate = pitch (applied as playback rate, compensated so pace is kept),
 // fx = post-processing character, gain = loudness trim
 export const HD_PRESETS = {
-  narrator: { v: 'bm_george', speed: 1.0, rate: 1, label: 'Narrator — British storyteller' },
-  'narrator-warm': { v: 'af_heart', speed: 1.0, rate: 1, label: 'Narrator — warm & friendly' },
-  'narrator-dark': { v: 'am_onyx', speed: 0.92, rate: 0.94, fx: 'dark', label: 'Narrator — low & ominous' },
-  'narrator-soft': { v: 'bf_emma', speed: 0.96, rate: 1, label: 'Narrator — soft & intimate' },
-  'narrator-bright': { v: 'af_bella', speed: 1.04, rate: 1.02, label: 'Narrator — bright storybook' },
-  'narrator-epic': { v: 'am_fenrir', speed: 0.96, rate: 0.97, fx: 'hall', label: 'Narrator — epic trailer' },
-  'narrator-kids': { v: 'af_sky', speed: 1.04, rate: 1.05, label: 'Narrator — kids TV' },
-  man: { v: 'am_michael', speed: 1.02, rate: 1, label: 'Man — natural' },
-  'man-deep': { v: 'am_onyx', speed: 1.0, rate: 0.97, label: 'Man — deep' },
-  dad: { v: 'am_eric', speed: 1.02, rate: 1, label: 'Dad' },
-  woman: { v: 'af_nicole', speed: 1.02, rate: 1, label: 'Woman — natural' },
-  'warm-woman': { v: 'af_sarah', speed: 1.0, rate: 1, label: 'Woman — warm' },
-  mom: { v: 'af_heart', speed: 1.02, rate: 1.01, label: 'Mom' },
-  boy: { v: 'am_puck', speed: 1.08, rate: 1.16, label: 'Young boy' },
-  girl: { v: 'af_sky', speed: 1.08, rate: 1.14, label: 'Young girl' },
-  baby: { v: 'af_sky', speed: 1.1, rate: 1.28, label: 'Toddler' },
-  'teen-m': { v: 'am_liam', speed: 1.06, rate: 1.05, label: 'Teen boy' },
-  'teen-f': { v: 'af_kore', speed: 1.06, rate: 1.05, label: 'Teen girl' },
-  hero: { v: 'am_fenrir', speed: 1.02, rate: 0.98, label: 'Hero — bold' },
-  'hero-f': { v: 'af_aoede', speed: 1.02, rate: 1, label: 'Heroine — bold' },
-  old: { v: 'bm_lewis', speed: 0.9, rate: 0.93, label: 'Elderly man' },
-  'old-woman': { v: 'bf_alice', speed: 0.9, rate: 0.98, label: 'Elderly woman' },
-  witch: { v: 'bf_alice', speed: 0.94, rate: 1.06, fx: 'eerie', label: 'Witch' },
-  deep: { v: 'am_onyx', speed: 0.96, rate: 0.9, label: 'Deep & quiet' },
-  pirate: { v: 'bm_fable', speed: 1.04, rate: 0.94, label: 'Pirate' },
-  king: { v: 'bm_george', speed: 0.95, rate: 0.92, fx: 'hall', label: 'King' },
-  queen: { v: 'bf_emma', speed: 0.96, rate: 0.98, fx: 'hall', label: 'Queen' },
-  princess: { v: 'af_bella', speed: 1.02, rate: 1.05, label: 'Princess' },
-  alien: { v: 'am_echo', speed: 1.06, rate: 1.22, fx: 'alien', label: 'Alien' },
-  robot: { v: 'am_echo', speed: 0.98, rate: 0.96, fx: 'robot', label: 'Robot' },
-  zombie: { v: 'am_onyx', speed: 0.78, rate: 0.82, fx: 'dark', label: 'Zombie' },
-  skeleton: { v: 'bm_daniel', speed: 1.04, rate: 1.08, fx: 'radio', label: 'Skeleton' },
-  beast: { v: 'am_onyx', speed: 0.9, rate: 0.8, fx: 'dark', label: 'Beast' },
-  villain: { v: 'bm_lewis', speed: 0.9, rate: 0.9, label: 'Villain — slow & smooth' },
-  monster: { v: 'am_adam', speed: 0.88, rate: 0.84, fx: 'dark', label: 'Monster' },
-  dragon: { v: 'am_onyx', speed: 0.9, rate: 0.76, fx: 'dragon', label: 'Dragon' },
-  'dragon-small': { v: 'am_puck', speed: 1.06, rate: 1.1, label: 'Little dragon' },
-  fairy: { v: 'af_sky', speed: 1.1, rate: 1.24, fx: 'sparkle', label: 'Fairy' },
-  ogre: { v: 'am_adam', speed: 0.92, rate: 0.84, label: 'Ogre' },
-  santa: { v: 'am_santa', speed: 0.96, rate: 0.98, label: 'Santa' },
-  noir: { v: 'am_onyx', speed: 0.94, rate: 0.96, fx: 'radio', label: 'Noir detective' },
-  eerie: { v: 'af_nova', speed: 0.86, rate: 1.12, fx: 'eerie', label: 'Eerie girl' },
-  demon: { v: 'am_onyx', speed: 0.8, rate: 0.7, fx: 'demon', label: 'Demon / shadow' },
-  'old-man': { v: 'bm_lewis', speed: 0.9, rate: 0.93, label: 'Elderly man' },
-  fast: { v: 'am_puck', speed: 1.25, rate: 1.02, label: 'Fast talker' },
-  'warm': { v: 'af_sarah', speed: 1, rate: 1, label: 'Warm' },
+  // the narrator carries the film, so it always gets one of the best-rated Kokoro voices
+  narrator: { v: 'af_heart', speed: 1.04, rate: 1, label: 'Narrator — warm storyteller' },
+  'narrator-male': { v: 'am_michael', speed: 1.04, rate: 1, label: 'Narrator — natural male' },
+  'narrator-british': { v: 'bm_george', speed: 1.02, rate: 1, label: 'Narrator — British storyteller' },
+  'narrator-warm': { v: 'af_heart', speed: 1.02, rate: 1, label: 'Narrator — warm & friendly' },
+  'narrator-dark': { v: 'am_fenrir', speed: 0.97, rate: 0.96, fx: 'dark', label: 'Narrator — low & ominous' },
+  'narrator-soft': { v: 'af_heart', speed: 0.98, rate: 0.99, label: 'Narrator — soft & intimate' },
+  'narrator-bright': { v: 'af_bella', speed: 1.06, rate: 1.01, label: 'Narrator — bright storybook' },
+  'narrator-epic': { v: 'am_fenrir', speed: 1.0, rate: 0.97, fx: 'hall', label: 'Narrator — epic trailer' },
+  'narrator-kids': { v: 'af_bella', speed: 1.06, rate: 1.03, label: 'Narrator — kids TV' },
+  'narrator-emma': { v: 'bf_emma', speed: 1.02, rate: 1, label: 'Narrator — British, gentle' },
+  man: { v: 'am_michael', speed: 1.05, rate: 1, label: 'Man — natural' },
+  'man-deep': { v: 'am_fenrir', speed: 1.02, rate: 0.96, label: 'Man — deep' },
+  dad: { v: 'am_michael', speed: 1.04, rate: 0.99, label: 'Dad' },
+  woman: { v: 'af_nicole', speed: 1.05, rate: 1, label: 'Woman — natural' },
+  'warm-woman': { v: 'af_sarah', speed: 1.03, rate: 1, label: 'Woman — warm' },
+  mom: { v: 'af_sarah', speed: 1.04, rate: 1.01, label: 'Mom' },
+  boy: { v: 'am_puck', speed: 1.08, rate: 1.08, label: 'Young boy' },
+  girl: { v: 'af_kore', speed: 1.08, rate: 1.08, label: 'Young girl' },
+  baby: { v: 'af_bella', speed: 1.08, rate: 1.13, label: 'Toddler' },
+  'teen-m': { v: 'am_puck', speed: 1.08, rate: 1.03, label: 'Teen boy' },
+  'teen-f': { v: 'af_kore', speed: 1.08, rate: 1.03, label: 'Teen girl' },
+  hero: { v: 'am_fenrir', speed: 1.05, rate: 0.99, label: 'Hero — bold' },
+  'hero-f': { v: 'af_aoede', speed: 1.05, rate: 1, label: 'Heroine — bold' },
+  old: { v: 'bm_george', speed: 0.93, rate: 0.96, label: 'Elderly man' },
+  'old-woman': { v: 'bf_emma', speed: 0.93, rate: 0.97, label: 'Elderly woman' },
+  witch: { v: 'bf_isabella', speed: 0.98, rate: 1.04, fx: 'eerie', label: 'Witch' },
+  deep: { v: 'am_fenrir', speed: 0.98, rate: 0.92, label: 'Deep & quiet' },
+  pirate: { v: 'bm_fable', speed: 1.05, rate: 0.95, label: 'Pirate' },
+  king: { v: 'bm_george', speed: 0.98, rate: 0.94, fx: 'hall', label: 'King' },
+  queen: { v: 'bf_emma', speed: 0.98, rate: 0.99, fx: 'hall', label: 'Queen' },
+  princess: { v: 'af_bella', speed: 1.05, rate: 1.03, label: 'Princess' },
+  alien: { v: 'am_puck', speed: 1.06, rate: 1.1, fx: 'alien', label: 'Alien' },
+  robot: { v: 'am_michael', speed: 1.0, rate: 0.97, fx: 'robot', label: 'Robot' },
+  zombie: { v: 'am_fenrir', speed: 0.86, rate: 0.86, fx: 'dark', label: 'Zombie' },
+  skeleton: { v: 'bm_fable', speed: 1.05, rate: 1.06, fx: 'radio', label: 'Skeleton' },
+  beast: { v: 'am_fenrir', speed: 0.94, rate: 0.86, fx: 'dark', label: 'Beast' },
+  villain: { v: 'bm_george', speed: 0.94, rate: 0.93, label: 'Villain — slow & smooth' },
+  monster: { v: 'am_fenrir', speed: 0.92, rate: 0.86, fx: 'dark', label: 'Monster' },
+  dragon: { v: 'am_fenrir', speed: 0.94, rate: 0.86, fx: 'dragon', label: 'Dragon' },
+  'dragon-small': { v: 'am_puck', speed: 1.06, rate: 1.06, label: 'Little dragon' },
+  fairy: { v: 'af_bella', speed: 1.08, rate: 1.12, fx: 'sparkle', label: 'Fairy' },
+  ogre: { v: 'am_fenrir', speed: 0.94, rate: 0.88, label: 'Ogre' },
+  santa: { v: 'am_michael', speed: 0.98, rate: 0.95, label: 'Santa' },
+  noir: { v: 'am_fenrir', speed: 0.98, rate: 0.97, fx: 'radio', label: 'Noir detective' },
+  eerie: { v: 'af_kore', speed: 0.92, rate: 1.06, fx: 'eerie', label: 'Eerie girl' },
+  demon: { v: 'am_fenrir', speed: 0.86, rate: 0.8, fx: 'demon', label: 'Demon / shadow' },
+  'old-man': { v: 'bm_george', speed: 0.93, rate: 0.96, label: 'Elderly man' },
+  fast: { v: 'am_puck', speed: 1.22, rate: 1.02, label: 'Fast talker' },
+  'warm': { v: 'af_sarah', speed: 1.03, rate: 1, label: 'Warm' },
+  wise: { v: 'bm_fable', speed: 0.96, rate: 0.97, label: 'Wise mentor' },
+  cheeky: { v: 'am_puck', speed: 1.1, rate: 1.04, label: 'Cheeky sidekick' },
+  confident: { v: 'af_nicole', speed: 1.06, rate: 0.99, label: 'Confident woman' },
+  gentle: { v: 'af_heart', speed: 1.0, rate: 1.02, label: 'Gentle woman' },
 };
+
 // older preset ids from the speech-synthesis era map onto HD presets
 const ALIAS = { 'narrator-soft': 'narrator-soft', child: 'girl', 'old-woman': 'old-woman', 'warm-woman': 'warm-woman', old: 'old' };
 export const HD_PRESET_LIST = Object.entries(HD_PRESETS).map(([id, p]) => ({ id, name: p.label }));
-const POOLS = {
-  m: ['am_michael', 'am_fenrir', 'bm_george', 'am_puck', 'bm_fable', 'am_liam', 'am_eric', 'bm_lewis', 'am_echo', 'am_onyx', 'bm_daniel', 'am_adam'],
-  f: ['af_heart', 'af_nicole', 'bf_emma', 'af_bella', 'af_sarah', 'af_aoede', 'af_kore', 'bf_isabella', 'af_nova', 'af_sky', 'bf_alice', 'af_alloy', 'af_river', 'bf_lily', 'af_jessica'],
+const POOLS = { // best-rated voices first, so swaps never fall to a weak voice while a strong one is free
+  m: ['am_michael', 'am_fenrir', 'am_puck', 'bm_george', 'bm_fable', 'am_liam', 'am_eric', 'bm_lewis', 'am_onyx', 'bm_daniel', 'am_echo', 'am_adam'],
+  f: ['af_heart', 'af_bella', 'af_nicole', 'bf_emma', 'af_sarah', 'af_aoede', 'af_kore', 'bf_isabella', 'af_nova', 'af_alloy', 'af_sky', 'bf_alice', 'af_river', 'bf_lily', 'af_jessica'],
 };
 const GENDER_OF = (v) => (/^[ab]f_/.test(v) ? 'f' : 'm');
 
@@ -110,7 +120,7 @@ export const HD = {
       const parts = splitLong(text);
       const chunks = [];
       let sr = 24000;
-      for (const p of parts) { const r = await this.raw(p, voice, speed); sr = r.sr; chunks.push(trim(r.audio, sr)); chunks.push(new Float32Array(Math.round(sr * 0.16))); }
+      for (const p of parts) { const r = await this.raw(p, voice, speed); sr = r.sr; chunks.push(trim(r.audio, sr)); chunks.push(new Float32Array(Math.round(sr * 0.1))); }
       chunks.pop();
       const len = chunks.reduce((a, c) => a + c.length, 0); const audio = new Float32Array(len); let o = 0; for (const c of chunks) { audio.set(c, o); o += c.length; }
       out = { audio, sr };
@@ -122,6 +132,12 @@ export const HD = {
     return out;
   },
   peek(text, voice, speed) { return this.mem.get(cacheKey(text, voice, speed)) || null; },
+  // pull previously rendered lines from Cache Storage into memory without starting the model
+  async warm(text, voice, speed) {
+    const key = cacheKey(text, voice, speed); if (this.mem.has(key)) return true;
+    const out = await fromCache(key); if (!out) return false;
+    out.env = out.env || envelope(out.audio, out.sr); this.mem.set(key, out); return true;
+  },
 };
 
 function cacheKey(text, voice, speed) { return voice + '|' + (Math.round((speed || 1) * 100) / 100) + '|' + text; }
@@ -222,6 +238,8 @@ export function delivery(base, text, o = {}) {
 export function speakable(text) {
   let s = String(text || '').replace(/[*_#~`]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
   s = s.replace(/^["']+|["']+$/g, '');
+  s = s.replace(/\b(Mr|Mrs|Ms|Dr|St|Prof|Capt|Sgt|Lt|Mt|Jr|Sr)\./g, (m, a) => ({ Mr: 'Mister', Mrs: 'Missus', Ms: 'Miz', Dr: 'Doctor', St: 'Saint', Prof: 'Professor', Capt: 'Captain', Sgt: 'Sergeant', Lt: 'Lieutenant', Mt: 'Mount', Jr: 'Junior', Sr: 'Senior' })[a]);
+  s = s.replace(/\s*&\s*/g, ' and ').replace(/\s*—\s*/g, ', ').replace(/\s+/g, ' ').trim();
   if (s && !/[.!?…]["')\]]*$/.test(s)) s += '.';
   return s;
 }
@@ -289,7 +307,7 @@ function shiftItems(scene, at, d) {
   scene.dur = r2(Math.max(1, (scene.dur || 5) + d));
 }
 const r2 = (x) => Math.round(x * 100) / 100;
-export function fitScenesToVoices(project, lines, { pad = 0.22, trimSlack = true } = {}) {
+export function fitScenesToVoices(project, lines, { pad = 0.12, trimSlack = true } = {}) {
   const byScene = new Map();
   for (const L of lines) { const s = lineSeconds(L); if (s == null) continue; if (!byScene.has(L.si)) byScene.set(L.si, []); byScene.get(L.si).push({ L, s }); }
   let changed = 0;
@@ -299,7 +317,7 @@ export function fitScenesToVoices(project, lines, { pad = 0.22, trimSlack = true
     for (const { L, s } of arr) {
       const ref = L.ref; const win = ref.dur || 1; const need = s + pad;
       if (need > win + 0.05) { shiftItems(sc, ref.start + win, need - win); ref.dur = r2(need); changed++; }
-      else if (trimSlack && win - need > 0.45) { const cut = Math.min(win - need - 0.15, win * 0.45); if (cut > 0.2) { shiftItems(sc, ref.start + need, -cut); ref.dur = r2(Math.max(need, ref.dur)); changed++; } }
+      else if (trimSlack && win - need > 0.3) { const cut = Math.min(win - need - 0.08, win * 0.6); if (cut > 0.2) { shiftItems(sc, ref.start + need, -cut); ref.dur = r2(Math.max(need, ref.dur)); changed++; } }
       if (L.kind === 'say') ref.voiced = r2(s);
     }
     // the scene ends shortly after its last line or action
@@ -307,8 +325,9 @@ export function fitScenesToVoices(project, lines, { pad = 0.22, trimSlack = true
     for (const c of sc.clips || []) end = Math.max(end, c.start + Math.min(c.dur, c.say ? c.dur : c.dur));
     for (const n of sc.narration || []) end = Math.max(end, n.start + n.dur);
     for (const f of sc.fx || []) end = Math.max(end, Math.min(f.start + f.dur, f.start + 1.2));
-    const want = r2(end + 0.45);
+    const want = r2(end + 0.35);
     if (Math.abs((sc.dur || 0) - want) > 0.05 && !sc.titleCard) { sc.dur = Math.max(want, 1.6); }
+    tightenScene(sc);
   }
   project.voiceFit = Date.now();
   return changed;

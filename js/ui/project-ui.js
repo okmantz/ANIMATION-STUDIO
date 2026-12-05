@@ -8,6 +8,7 @@ import { download, esc, fmtTime, clone } from '../util.js';
 import { sceneThumb } from './common.js';
 import { mediaPanel } from './media-ui.js';
 import { audio } from '../player.js';
+import { openCinema } from './cinema-player.js';
 
 const safe = (s) => (s || 'animation').replace(/[^\w\- ]+/g, '').trim() || 'animation';
 
@@ -104,26 +105,6 @@ export function openSettings(project, onChange) {
   });
 }
 
-// Fullscreen-ish preview with transport
-export function openPreview(project, start = 0) {
-  const m = modal({ cls: 'preview-modal', wide: true, body: `<div class="pv-stage"><canvas></canvas></div>
-    <div class="pv-bar"><button class="icon-btn" data-pp>${icon('play')}</button><span class="time" data-tm>0:00.0</span><input type="range" min="0" max="${totalDuration(project)}" step="0.01" value="0" data-scrub/><span class="time">${fmtTime(totalDuration(project))}</span>
-    <button class="icon-btn" data-snd title="Sound">${icon('volume')}</button><button class="icon-btn" data-vo title="Voices">${icon('mic')}</button><button class="icon-btn" data-fs title="Fullscreen">${icon('full')}</button><button class="icon-btn" data-close title="Close">${icon('x')}</button></div>`, onClose: () => { player.destroy(); removeEventListener('resize', fit); document.removeEventListener('keydown', onKey); } });
-  const cv = m.body.querySelector('canvas'); const stage = m.body.querySelector('.pv-stage');
-  const { W, H } = worldSize(project.aspect);
-  const player = new Player(cv, { sound: true, voices: project.voices !== false, onFrame: (t) => { m.body.querySelector('[data-tm]').textContent = fmtTime(t); m.body.querySelector('[data-scrub]').value = t; }, onState: (p) => (m.body.querySelector('[data-pp]').innerHTML = icon(p ? 'pause' : 'play')) });
-  const fit = () => { const r = stage.getBoundingClientRect(); const maxH = Math.min(window.innerHeight * 0.74, r.width * (H / W)); const w = Math.min(r.width, maxH * (W / H)); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(w * (H / W) * dpr); cv.style.width = w + 'px'; cv.style.height = w * (H / W) + 'px'; player.draw(); };
-  player.setProject(project, App.motions); player.t = start; setTimeout(() => { fit(); player.play(); }, 60);
-  addEventListener('resize', fit);
-  m.body.querySelector('[data-pp]').onclick = () => player.toggle();
-  m.body.querySelector('[data-scrub]').oninput = (e) => player.seek(+e.target.value);
-  m.body.querySelector('[data-close]').onclick = () => m.close();
-  const snd = m.body.querySelector('[data-snd]'); snd.onclick = () => { player.sound = !player.sound; snd.innerHTML = icon(player.sound ? 'volume' : 'mute'); if (!player.sound) { player.pause(); player.play(); } };
-  const vo = m.body.querySelector('[data-vo]'); vo.classList.toggle('on', player.voices); vo.onclick = () => { player.voices = !player.voices; vo.classList.toggle('on', player.voices); toast(player.voices ? 'Voice-over on' : 'Voice-over off'); };
-  m.body.querySelector('[data-fs]').onclick = () => { const e = m.root.querySelector('.modal'); (document.fullscreenElement ? document.exitFullscreen() : e.requestFullscreen?.())?.then?.(() => setTimeout(fit, 100)); };
-  cv.onclick = () => player.toggle();
-  const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); player.toggle(); } };
-  document.addEventListener('keydown', onKey);
-  return m;
-}
+// Theatre preview: full-viewport player with a real scrubber, scene markers and true fullscreen
+export function openPreview(project, start = 0, o = {}) { return openCinema(project, start, o); }
 export { MOODS };

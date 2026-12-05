@@ -4,7 +4,9 @@ import { clamp, ease } from './util.js';
 
 export const CAPTION_STYLES = [
   { id: 'auto', name: 'Auto (match the look)' },
+  { id: 'studio', name: 'Studio subtitle', desc: 'Premium film subtitle on a soft scrim' },
   { id: 'cinema', name: 'Cinema subtitle', desc: 'Clean white, soft shadow, lower third' },
+  { id: 'card', name: 'Floating card', desc: 'Dark rounded card with an accent edge' },
   { id: 'bar', name: 'Dark bar', desc: 'Rounded translucent bar' },
   { id: 'karaoke', name: 'Word highlight', desc: 'Each word lights up as it is read' },
   { id: 'bold', name: 'Bold social', desc: 'Big punchy words, TikTok/Reels style' },
@@ -30,6 +32,9 @@ export const CAPTION_STYLES = [
 ];
 export const BUBBLE_STYLES = [
   { id: 'auto', name: 'Auto (match the look & tone)' },
+  { id: 'premium', name: 'Premium card' },
+  { id: 'cinematic', name: 'Cinematic glass' },
+  { id: 'minimal', name: 'Minimal' },
   { id: 'round', name: 'Classic round' },
   { id: 'soft', name: 'Soft rounded' },
   { id: 'glass', name: 'Frosted glass' },
@@ -58,18 +63,18 @@ export const BUBBLE_STYLES = [
 ];
 const CAP_FROM_PROFILE = { bar: 'bar', book: 'book', comic: 'comic', noir: 'typewriter', neon: 'neon', flat: 'minimal', marker: 'handwritten', cinema: 'cinema' };
 const BUB_FROM_PROFILE = { round: 'round', soft: 'soft', storybook: 'storybook', comic: 'comic', noir: 'noir', neon: 'neon', flat: 'pill', marker: 'round', subtitle: 'subtitle' };
-const STORY_CAP = { storybook: 'book', subtitle: 'cinema', pop: 'pop', bold: 'kinetic', cinema: 'cinema', elegant: 'elegant', terminal: 'terminal', typewriter: 'typewriter' };
+const STORY_CAP = { storybook: 'book', subtitle: 'studio', pop: 'pop', bold: 'kinetic', cinema: 'studio', elegant: 'elegant', terminal: 'terminal', typewriter: 'typewriter' };
 export function resolveCaptionStyle(project, S) {
   const c = project.captionStyle; if (c && c !== 'auto') return c;
   const g = project.storyMeta && STORY_CAP[project.storyMeta.captionStyle];
-  return g || CAP_FROM_PROFILE[S.capStyle] || 'bar';
+  return g || ({ bar: 'studio', cinema: 'studio', flat: 'studio' })[S.capStyle] || CAP_FROM_PROFILE[S.capStyle] || 'studio';
 }
 export function resolveBubbleStyle(project, S, clip) {
-  const b = project.bubbleStyle; const sm = project.storyMeta && project.storyMeta.bubbleStyle; const base = b && b !== 'auto' ? b : (sm && ['glass', 'soft', 'neon', 'noir', 'whisper'].includes(sm) ? sm : BUB_FROM_PROFILE[S.bubble] || 'round');
+  const b = project.bubbleStyle; const sm = project.storyMeta && project.storyMeta.bubbleStyle; const base = b && b !== 'auto' ? b : (sm && ['neon', 'noir', 'whisper'].includes(sm) ? sm : sm === 'glass' ? 'cinematic' : ({ round: 'premium', soft: 'premium', marker: 'premium', flat: 'minimal' })[S.bubble] || BUB_FROM_PROFILE[S.bubble] || 'premium');
   if (base === 'off' || base === 'subtitle') return base;
   if (clip) {
     if (clip.thought) return 'thought';
-    if (!b || b === 'auto') { if (clip.tone === 'whisper') return 'whisper'; if (clip.motion === 'shout' || clip.tone === 'shout') return base === 'comic' ? 'comic-shout' : 'shout'; }
+    if (!b || b === 'auto') { if (clip.tone === 'whisper') return 'whisper'; if ((clip.motion === 'shout' || clip.tone === 'shout') && !['premium', 'cinematic', 'minimal'].includes(base)) return base === 'comic' ? 'comic-shout' : 'shout'; }
     else if (clip.motion === 'shout' && base !== 'whisper') return base === 'comic' ? 'comic-shout' : base === 'round' || base === 'soft' ? 'shout' : base;
   }
   return base;
@@ -89,11 +94,11 @@ export function drawCaption(ctx, text, W, H, t, dur, style, S, lb = 0) {
   ctx.save();
   const portrait = H > W; const base = Math.round(H * (portrait ? 0.03 : 0.036));
   const a = clamp(Math.min(t / 0.35, (dur - t) / 0.35), 0, 1);
-  const p = clamp(t / Math.max(0.5, dur - 0.4), 0, 1); // reading progress
+  let p = clamp(t / Math.max(0.5, dur - 0.4), 0, 1); // reading progress
   ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   const maxW = W * (portrait ? 0.86 : 0.74);
   const bottom = H - (lb ? H * lb : 0) - H * (portrait ? 0.14 : 0.06);
-  const fontFor = { cinema: `500 ${base}px "Inter", system-ui, sans-serif`, bar: `600 ${base}px ${S.capFont}`, karaoke: `800 ${base * 1.1}px "Bricolage Grotesque", "Inter", sans-serif`, bold: `400 ${base * 1.5}px "Anton", "Bebas Neue", Impact, sans-serif`,
+  const fontFor = { studio: `600 ${base * 1.02}px "Inter", system-ui, sans-serif`, card: `500 ${base * 0.98}px "Inter", system-ui, sans-serif`, cinema: `500 ${base}px "Inter", system-ui, sans-serif`, bar: `600 ${base}px ${S.capFont}`, karaoke: `800 ${base * 1.1}px "Bricolage Grotesque", "Inter", sans-serif`, bold: `400 ${base * 1.5}px "Anton", "Bebas Neue", Impact, sans-serif`,
     typewriter: `400 ${base}px "Special Elite", "Courier New", monospace`, elegant: `italic 600 ${base * 1.2}px "Cormorant Garamond", "Fraunces", Georgia, serif`, book: `italic 500 ${base * 1.05}px "Fraunces", Georgia, serif`,
     horror: `400 ${base * 1.15}px "Special Elite", "Courier New", monospace`, terminal: `400 ${base * 0.92}px "Space Mono", "Courier New", monospace`, comic: `400 ${base * 1.05}px "Bangers", Impact, sans-serif`,
     neon: `600 ${base}px "Outfit", "Inter", sans-serif`, handwritten: `600 ${base * 1.35}px "Caveat", "Patrick Hand", cursive`, minimal: `500 ${base * 0.8}px "Inter", system-ui, sans-serif`,
@@ -127,7 +132,16 @@ export function drawCaption(ctx, text, W, H, t, dur, style, S, lb = 0) {
     });
     ctx.restore(); return;
   }
-  let lines = wrap(ctx, txt, maxW).slice(0, 4);
+  // long narration is split into short pages that follow the voice (never more than 2–3 lines on screen)
+  let lines = wrap(ctx, txt, maxW);
+  { const per = portrait ? 3 : 2; if (lines.length > per) {
+      const pages = []; for (let i = 0; i < lines.length; i += per) pages.push(lines.slice(i, i + per));
+      const tot = lines.join(' ').length; let acc = 0, k = pages.length - 1, st = 0, en = 1;
+      for (let i = 0; i < pages.length; i++) { const len = pages[i].join(' ').length + 1; if (p * 1.04 < (acc + len) / tot || i === pages.length - 1) { k = i; st = acc / tot; en = Math.min(1, (acc + len) / tot); break; } acc += len; }
+      lines = pages[k]; txt = lines.join(' ');
+      const lp = clamp((p * 1.04 - st) / Math.max(0.05, en - st), 0, 1); p = lp; // progress inside this page
+      const pa = clamp(Math.min(lp * 6 + (k ? 0 : 1), (1 - lp) * 8 + (k === pages.length - 1 ? 1 : 0)), 0, 1); ctx.globalAlpha = a * (0.25 + 0.75 * pa);
+    } }
   const widths = lines.map((l) => ctx.measureText(l).width); const mw = Math.max(...widths);
   const bh = lines.length * fs * lh + fs * 0.8;
   const y0 = bottom - bh;
@@ -149,6 +163,8 @@ export function drawCaption(ctx, text, W, H, t, dur, style, S, lb = 0) {
     lines.forEach((l, i) => ctx.fillText(l, x0 + fs * 0.9, y0 + fs * 0.4 + i * fs * lh)); ctx.restore(); ctx.restore(); return;
   }
   // backgrounds
+  if (style === 'studio') { const sh = Math.min(H * 0.42, bh + H * 0.2); const g = ctx.createLinearGradient(0, H - sh - (lb ? H * lb : 0), 0, H - (lb ? H * lb : 0)); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,.62)'); ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, H - sh - (lb ? H * lb : 0), W, sh); ctx.restore(); ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = fs * 0.3; ctx.shadowOffsetY = 1; }
+  if (style === 'card') { const x0 = W / 2 - mw / 2 - fs * 1.1, w0 = mw + fs * 2.2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = fs * 0.9; ctx.shadowOffsetY = fs * 0.2; ctx.fillStyle = 'rgba(14,15,22,.82)'; ctx.beginPath(); rr(ctx, x0, y0, w0, bh, fs * 0.55); ctx.fill(); ctx.restore(); ctx.fillStyle = S.accent || '#e8b86a'; ctx.beginPath(); rr(ctx, x0, y0 + bh * 0.22, fs * 0.16, bh * 0.56, fs * 0.08); ctx.fill(); }
   if (style === 'pop') { const pal = ['#ff5fa2', '#ffcf3c', '#3cc6ff', '#7cff6b']; ctx.save(); ctx.translate(W / 2, y0 + bh / 2); ctx.rotate(-0.02 + Math.sin(t * 2) * 0.006); const s = ease.back(clamp(t / 0.3, 0, 1)); ctx.scale(s, s); ctx.fillStyle = '#fff'; ctx.beginPath(); rr(ctx, -mw / 2 - fs * 1.2, -bh / 2 - 6, mw + fs * 2.4, bh + 12, fs); ctx.fill(); ctx.fillStyle = pal[Math.floor(lb * 10 + mw) % 4]; ctx.beginPath(); rr(ctx, -mw / 2 - fs, -bh / 2, mw + fs * 2, bh, fs * 0.8); ctx.fill(); ctx.restore(); }
   if (style === 'glass') { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 24; ctx.beginPath(); rr(ctx, W / 2 - mw / 2 - fs * 1.1, y0, mw + fs * 2.2, bh, fs * 0.8); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore(); }
   if (style === 'highlight') { const sweep = clamp(p * 1.15, 0, 1); lines.forEach((l, i) => { const lw2 = ctx.measureText(l).width; const pre = clamp(sweep * lines.length - i, 0, 1); if (pre <= 0) return; ctx.fillStyle = S.accent ? S.accent + 'cc' : 'rgba(255,214,64,.85)'; ctx.save(); ctx.translate(W / 2 - lw2 / 2 - 6, y0 + fs * 0.62 + i * fs * lh); ctx.rotate(-0.008); ctx.fillRect(0, 0, (lw2 + 12) * pre, fs * 0.62); ctx.restore(); }); ctx.lineJoin = 'round'; }
@@ -163,7 +179,7 @@ export function drawCaption(ctx, text, W, H, t, dur, style, S, lb = 0) {
   if (style === 'cinema' || style === 'karaoke' || style === 'minimal') { ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = fs * 0.35; ctx.shadowOffsetY = 1; }
   if (style === 'elegant') { ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = fs * 0.4; const rw = Math.min(mw * 0.4, W * 0.18) * ease.out(clamp(t / 0.9, 0, 1)); ctx.fillStyle = 'rgba(255,240,215,.75)'; ctx.fillRect(W / 2 - rw / 2, y0 - fs * 0.25, rw, 1.5); }
   if (style === 'horror') { ctx.shadowColor = 'rgba(160,0,0,.9)'; ctx.shadowBlur = fs * 0.5; }
-  const ink = { cinema: '#f5f3ee', bar: '#ffffff', karaoke: 'rgba(255,255,255,.45)', typewriter: '#efe9dc', elegant: '#fff4e2', book: '#4a3222', horror: '#d8c8c0', terminal: '#5dff95', neon: '#e9fbff', handwritten: '#1d1f2e', minimal: 'rgba(255,255,255,.88)', outline: '#fff', highlight: '#111', trailer: '#f3ead8', pop: '#fff', glass: '#fff', vhs: '#f2f2f2' }[style] || '#fff';
+  const ink = { studio: '#ffffff', card: '#f3f1ec', cinema: '#f5f3ee', bar: '#ffffff', karaoke: 'rgba(255,255,255,.45)', typewriter: '#efe9dc', elegant: '#fff4e2', book: '#4a3222', horror: '#d8c8c0', terminal: '#5dff95', neon: '#e9fbff', handwritten: '#1d1f2e', minimal: 'rgba(255,255,255,.88)', outline: '#fff', highlight: '#111', trailer: '#f3ead8', pop: '#fff', glass: '#fff', vhs: '#f2f2f2' }[style] || '#fff';
   // typewriter-like styles reveal characters
   const reveal = style === 'typewriter' || style === 'terminal' || style === 'horror' ? Math.ceil(totalChars * clamp(p * 1.25, 0, 1)) : Infinity;
   let used = 0;
@@ -215,17 +231,26 @@ export function drawBubble(ctx, text, x, y, W, H, p, kind, S, o = {}) {
   const comic = kind === 'comic' || kind === 'comic-shout';
   const fs = Math.round(H * (portrait ? 0.03 : comic ? 0.036 : 0.033));
   const fonts = { comic: `400 ${fs * 1.1}px "Bangers", Impact, sans-serif`, 'comic-shout': `400 ${fs * 1.25}px "Bangers", Impact, sans-serif`, storybook: `italic 600 ${fs}px "Fraunces", Georgia, serif`, noir: `400 ${fs * 0.95}px "Special Elite", "Courier New", monospace`,
-    whisper: `italic 500 ${fs * 0.92}px ${S.font}`, shout: `800 ${fs * 1.08}px ${S.font}`, thought: `italic 600 ${fs}px ${S.font}`, horror: `400 ${fs}px "Special Elite", "Courier New", monospace`, neon: `600 ${fs}px "Outfit", "Inter", sans-serif`, glass: `600 ${fs}px "Inter", system-ui, sans-serif`, pill: `600 ${fs * 0.92}px "Inter", system-ui, sans-serif` };
+    whisper: `italic 500 ${fs * 0.92}px ${S.font}`, shout: `800 ${fs * 1.08}px ${S.font}`, thought: `italic 600 ${fs}px ${S.font}`, horror: `400 ${fs}px "Special Elite", "Courier New", monospace`, neon: `600 ${fs}px "Outfit", "Inter", sans-serif`, glass: `600 ${fs}px "Inter", system-ui, sans-serif`, premium: `600 ${fs * 0.95}px "Inter", system-ui, sans-serif`, cinematic: `500 ${fs * 0.95}px "Inter", system-ui, sans-serif`, minimal: `500 ${fs * 0.9}px "Inter", system-ui, sans-serif`, pill: `600 ${fs * 0.92}px "Inter", system-ui, sans-serif` };
   Object.assign(fonts, { burst: `400 ${fs * 1.25}px "Bangers", Impact, sans-serif`, box: `400 ${fs * 1.05}px "Bangers", Impact, sans-serif`, scroll: `italic 600 ${fs}px "Fraunces", Georgia, serif`, chat: `500 ${fs * 0.92}px "Inter", system-ui, sans-serif`,
     tag: `700 ${fs * 0.95}px "Bricolage Grotesque", "Inter", sans-serif`, banner: `700 ${fs}px "Fraunces", Georgia, serif`, sticker: `700 ${fs}px "Fredoka", "Bricolage Grotesque", sans-serif`, pixel: `400 ${fs * 0.8}px "Press Start 2P", "Space Mono", monospace`,
     manga: `700 ${fs}px "Bricolage Grotesque", "Inter", sans-serif`, radio: `500 ${fs * 0.9}px "Space Mono", "Courier New", monospace`, cloud: `600 ${fs}px ${S.font}` });
   ctx.font = fonts[kind] || `700 ${fs}px ${S.font}`;
   const txt = comic || kind === 'shout' || kind === 'burst' || kind === 'box' ? text.toUpperCase() : text;
-  const shown = txt.slice(0, Math.max(1, Math.ceil(txt.length * Math.min(1, p * 2.2))));
-  const lines = wrap(ctx, txt, W * (portrait ? 0.62 : 0.34)).slice(0, 4);
-  const shownLines = wrap(ctx, shown, W * (portrait ? 0.62 : 0.34)).slice(0, 4);
-  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + fs * 1.5;
-  const bh = lines.length * fs * 1.25 + fs * 0.95;
+  // long lines become short pages (max 3 lines) that advance with the voice, so text always fits its bubble
+  const wrapW = W * (portrait ? 0.6 : 0.3);
+  const all = wrap(ctx, txt, wrapW); const PER = 3; const pages = []; for (let i = 0; i < all.length; i += PER) pages.push(all.slice(i, i + PER));
+  let lines = pages[0] || [''], lp = p;
+  if (pages.length > 1) { const tot = all.join(' ').length; let acc = 0; for (let i = 0; i < pages.length; i++) { const len = pages[i].join(' ').length + 1; if (p * 1.03 < (acc + len) / tot || i === pages.length - 1) { lines = pages[i]; lp = clamp((p * 1.03 - acc / tot) / Math.max(0.05, len / tot), 0, 1); break; } acc += len; } }
+  const ptxt = lines.join(' ');
+  const shownN = Math.max(1, Math.ceil(ptxt.length * Math.min(1, lp * (pages.length > 1 ? 2.6 : 2.2))));
+  let used = 0; const shownLines = lines.map((l) => { const k = clamp(shownN - used, 0, l.length); used += l.length + 1; return l.slice(0, k); });
+  const tw = Math.max(...lines.map((l) => ctx.measureText(l).width)), th = lines.length * fs * 1.25;
+  // oval shapes must contain the text's corners, not just its middle
+  const OVAL = ['round', 'storybook', 'whisper', 'comic', 'comic-shout', 'shout', 'thought', 'cloud', 'horror', 'burst'].includes(kind);
+  let bw = tw + fs * 1.5, bh = th + fs * 0.95;
+  if (OVAL) { bw = tw * 1.42 + fs * 1.2; bh = th * 1.5 + fs * 1.0; }
+  if (kind === 'premium' || kind === 'cinematic' || kind === 'minimal') { bw = tw + fs * 1.8; bh = th + fs * 1.15; }
   const bx = clamp(x - bw / 2, 16, W - bw - 16), by = clamp(y - bh - 28, 16 + H * (S.letterbox || 0), H - bh - 60);
   const pop = ['noir', 'whisper', 'glass', 'horror'].includes(kind) ? ease.out(Math.min(1, p * 5)) : ease.back(Math.min(1, p * 8));
   const fadeOut = clamp((1 - p) * 10, 0, 1);
@@ -255,16 +280,21 @@ export function drawBubble(ctx, text, x, y, W, H, p, kind, S, o = {}) {
     case 'manga': fill = '#ffffff'; line = '#000'; ink = '#000'; lw = 2.5; break;
     case 'radio': fill = 'rgba(8,24,20,.88)'; line = '#5dffb0'; ink = '#cfffe8'; lw = 1.5; break;
     case 'cloud': fill = '#ffffff'; line = 'rgba(60,70,110,.55)'; ink = '#262a3d'; lw = 2.5; break;
+    case 'premium': fill = '#fffdf9'; line = null; ink = '#17161d'; break;
+    case 'cinematic': fill = 'rgba(14,15,24,.74)'; line = 'rgba(255,255,255,.16)'; ink = '#f6f4ef'; lw = 0.8; break;
+    case 'minimal': fill = 'rgba(255,255,255,.9)'; line = null; ink = '#1d1c24'; break;
   }
   if (kind === 'sticker') { ctx.translate(x, by + bh / 2); ctx.rotate(-0.04); ctx.translate(-x, -(by + bh / 2)); }
-  const tx = clamp(x, bx + 26, bx + bw - 26), tipY = Math.min(y + 4, by + bh + 28);
   const cx = bx + bw / 2, cy = by + bh / 2;
+  const tx = OVAL ? clamp(x, cx - bw * 0.22, cx + bw * 0.22) : clamp(x, bx + 26, bx + bw - 26), tipY = Math.min(y + 4, by + bh + 28);
+  const tailTop = OVAL ? cy + (bh / 2) * Math.sqrt(Math.max(0, 1 - Math.pow((tx - cx) / (bw / 2), 2))) - fs * 0.35 : by + bh - 4;
   const body = () => {
     ctx.beginPath();
     if (kind === 'shout' || kind === 'comic-shout') { for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, r = i % 2 ? 1 : 1.2; ctx.lineTo(cx + Math.cos(a) * (bw / 2 + 12) * r, cy + Math.sin(a) * (bh / 2 + 12) * r); } ctx.closePath(); }
     else if (kind === 'thought') { const n = 11; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; const px = cx + Math.cos(a) * (bw / 2 + 4), py = cy + Math.sin(a) * (bh / 2 + 4); ctx.moveTo(px + fs * 0.75, py); ctx.arc(px, py, fs * 0.75, 0, 7); } ctx.moveTo(cx + bw / 2, cy); ctx.ellipse(cx, cy, bw / 2 + 2, bh / 2 + 2, 0, 0, 7); }
     else if (kind === 'horror') { let i = 0; const pts = 34; for (let k = 0; k <= pts; k++) { const a = (k / pts) * Math.PI * 2; const j = 1 + (Math.sin(k * 7.3) * 0.04 + Math.sin(k * 2.1) * 0.03); ctx.lineTo(cx + Math.cos(a) * (bw / 2 + 8) * j, cy + Math.sin(a) * (bh / 2 + 6) * j); i++; } ctx.closePath(); }
-    else if (comic || kind === 'round' || kind === 'storybook' || kind === 'whisper') ctx.ellipse(cx, cy, bw / 2 + fs * 0.35, bh / 2 + fs * 0.2, 0, 0, 7);
+    else if (comic || kind === 'round' || kind === 'storybook' || kind === 'whisper') ctx.ellipse(cx, cy, bw / 2, bh / 2, 0, 0, 7);
+    else if (kind === 'premium' || kind === 'cinematic' || kind === 'minimal') { const r = Math.min(fs * 0.9, bh / 2); rr(ctx, bx, by, bw, bh, r); const tl = clamp(x, bx + r + 10, bx + bw - r - 10); const dir = x < cx ? -1 : 1; ctx.moveTo(tl - 11, by + bh - 1); ctx.quadraticCurveTo(tl + dir * 2, by + bh + 8, x, Math.min(tipY, by + bh + 22)); ctx.quadraticCurveTo(tl + dir * 4, by + bh + 4, tl + 11, by + bh - 1); return; }
     else if (kind === 'noir') ctx.rect(bx, by, bw, bh);
     else if (kind === 'burst') { const n = 18; for (let i = 0; i <= n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 + 0.1, r = i % 2 ? 0.92 : 1.32 + ((i * 37) % 7) * 0.03; ctx.lineTo(cx + Math.cos(a) * (bw / 2 + 14) * r, cy + Math.sin(a) * (bh / 2 + 14) * r); } ctx.closePath(); ctx.moveTo(tx - 10, by + bh + 6); ctx.lineTo(x, tipY + 8); ctx.lineTo(tx + 16, by + bh + 2); return; }
     else if (kind === 'cloud') { const n = Math.max(7, Math.round(bw / (fs * 1.1))); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; const px = cx + Math.cos(a) * bw / 2, py = cy + Math.sin(a) * bh / 2; ctx.moveTo(px + fs * 0.9, py); ctx.arc(px, py, fs * 0.9, 0, 7); } ctx.moveTo(cx + bw / 2, cy); ctx.ellipse(cx, cy, bw / 2, bh / 2, 0, 0, 7); }
@@ -275,22 +305,26 @@ export function drawBubble(ctx, text, x, y, W, H, p, kind, S, o = {}) {
     else if (kind === 'tag') { rr(ctx, bx, by, bw, bh, 6); ctx.moveTo(x - 7, by + bh); ctx.lineTo(x, tipY); ctx.lineTo(x + 7, by + bh); return; }
     else if (kind === 'chat') { rr(ctx, bx, by, bw, bh, fs * 0.9); const left = x < bx + bw / 2; const ex = left ? bx + fs * 0.7 : bx + bw - fs * 0.7; ctx.moveTo(ex - 10, by + bh - 6); ctx.quadraticCurveTo(ex + (left ? -14 : 14), by + bh + 14, ex + (left ? -20 : 20), by + bh + 10); ctx.quadraticCurveTo(ex + (left ? -4 : 4), by + bh + 6, ex + 10, by + bh - 6); return; }
     else rr(ctx, bx, by, bw, bh, kind === 'pill' ? bh / 2 : kind === 'glass' ? fs * 0.6 : fs * 0.8);
-    if (kind !== 'thought' && kind !== 'subtitle') { ctx.moveTo(tx - 13, by + bh - 4); ctx.lineTo(x, tipY); ctx.lineTo(tx + 13, by + bh - 4); }
+    if (kind !== 'thought' && kind !== 'subtitle') { ctx.moveTo(tx + 13, tailTop); ctx.lineTo(x, Math.max(tipY, by + bh + 10)); ctx.lineTo(tx - 13, tailTop); ctx.closePath(); }
   };
   if (kind === 'neon' || kind === 'radio') { ctx.shadowColor = line; ctx.shadowBlur = 16; }
   if (kind === 'sticker' || kind === 'box' || kind === 'banner' || kind === 'chat' || kind === 'scroll') { ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; }
+  if (kind === 'premium' || kind === 'cinematic') { ctx.shadowColor = 'rgba(0,0,0,.32)'; ctx.shadowBlur = fs * 1.1; ctx.shadowOffsetY = fs * 0.22; }
   if (kind === 'pill' || kind === 'glass' || kind === 'soft') { ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4; }
   if (line) { ctx.lineJoin = 'round'; ctx.strokeStyle = line; ctx.lineWidth = lw * 2; if (dash) ctx.setLineDash(dash); body(); ctx.stroke(); ctx.setLineDash([]); }
-  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-  ctx.fillStyle = fill; body(); ctx.fill();
+  if (line) { ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+  ctx.fillStyle = fill; body(); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  if (kind === 'cinematic') { ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1; body(); ctx.stroke(); }
   if (kind === 'thought') { ctx.fillStyle = fill; ctx.strokeStyle = line; ctx.lineWidth = 2; for (const [k, r] of [[0.35, 0.45], [0.7, 0.28]]) { ctx.beginPath(); ctx.arc(lerp(cx, x, k + 0.15), lerp(by + bh + 10, y, k), fs * r, 0, 7); ctx.fill(); ctx.stroke(); } }
   if (kind === 'horror') { ctx.fillStyle = 'rgba(120,0,0,.55)'; for (let i = 0; i < 3; i++) { const dx = bx + bw * (0.2 + i * 0.3); ctx.fillRect(dx, by + bh - 2, 2.5, 6 + ((i * 7) % 11) * p); } }
   if (kind === 'box') { ctx.strokeStyle = '#111'; ctx.lineWidth = 4; ctx.strokeRect(bx, by, bw, bh); }
   if (kind === 'radio') { ctx.strokeStyle = line; ctx.lineWidth = 1.5; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(bx + bw - fs * 0.6, by + fs * 0.55, fs * (0.15 + i * 0.16), -0.8, 0.8); ctx.stroke(); } }
   if (kind === 'tag' && o.name) { ctx.fillStyle = line; ctx.beginPath(); rr(ctx, bx, by - fs * 0.95, ctx.measureText(o.name.toUpperCase()).width * 0.6 + fs * 1.2, fs * 0.95, 5); ctx.fill(); ctx.font = `800 ${fs * 0.55}px "Inter", sans-serif`; ctx.fillStyle = '#111'; ctx.textAlign = 'left'; ctx.fillText(o.name.replace(/^The /, '').toUpperCase(), bx + fs * 0.6, by - fs * 0.66); ctx.font = fonts[kind]; }
+  if (o.name && (kind === 'premium' || kind === 'cinematic')) { const nm = o.name.replace(/^The /, '').toUpperCase(); ctx.font = `700 ${fs * 0.5}px "Inter", sans-serif`; ctx.letterSpacing = Math.round(fs * 0.06) + 'px'; const nw = ctx.measureText(nm).width + fs * 0.9; const ny = by - fs * 0.42; ctx.fillStyle = o.color || (kind === 'premium' ? '#17161d' : '#e8b86a'); ctx.beginPath(); rr(ctx, bx + fs * 0.55, ny, nw, fs * 0.78, fs * 0.39); ctx.fill(); ctx.fillStyle = kind === 'premium' && !o.color ? '#fff' : '#111'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(nm, bx + fs * 1.0, ny + fs * 0.41); ctx.letterSpacing = '0px'; ctx.font = fonts[kind]; }
   if (o.name && (kind === 'pill' || kind === 'glass' || kind === 'neon' || kind === 'chat' || kind === 'radio')) { ctx.font = `800 ${fs * 0.55}px "Inter", sans-serif`; ctx.fillStyle = o.color || '#ffd86b'; ctx.textAlign = 'left'; ctx.fillText(o.name.replace(/^The /, '').toUpperCase(), bx + fs * 0.6, by - fs * 0.62); ctx.font = fonts[kind]; }
   ctx.fillStyle = ink; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
-  shownLines.forEach((l, i) => ctx.fillText(l, bx + bw / 2, by + fs * 0.5 + i * fs * 1.25));
+  const ty0 = by + bh / 2 - th / 2 + fs * 0.06; const lx = bx + bw / 2;
+  shownLines.forEach((l, i) => { const full = ctx.measureText(lines[i]).width; ctx.textAlign = 'left'; ctx.fillText(l, lx - full / 2, ty0 + i * fs * 1.25); });
   ctx.restore();
 }
 const lerp = (a, b, k) => a + (b - a) * k;

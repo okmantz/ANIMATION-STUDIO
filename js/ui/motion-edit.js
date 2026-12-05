@@ -113,7 +113,6 @@ export default async function (view, [id]) {
   const panels = {
     pose: () => `<p class="muted small">Fine-tune keyframe ${sel + 1}. Front limbs are orange, back limbs blue.</p>${BONES.map((b) => slider('b.' + b, BONE_LABELS[b], Math.round(m.keys[sel][b] ?? REST[b]), BONE_RANGE[b][0], BONE_RANGE[b][1], 1)).join('')}`,
     settings: () => `
-      <div class="field"><span>Icon</span><div class="emoji-row">${EMOJIS.map((e) => `<button class="${m.icon === e ? 'on' : ''}" data-icon="${e}">${e}</button>`).join('')}</div></div>
       <label class="toggle"><input type="checkbox" data-f="loop" ${m.loop ? 'checked' : ''}/><span></span>Loop (repeats while the clip plays, like walking)</label>
       ${slider('len', m.loop ? 'Cycle length (s)' : 'Duration (s)', len(), 0.3, 6, 0.1)}
       ${!m.loop ? `<label class="toggle"><input type="checkbox" data-f="hold" ${m.hold ? 'checked' : ''}/><span></span>Hold the last pose (e.g. sit, lie down)</label>` : ''}

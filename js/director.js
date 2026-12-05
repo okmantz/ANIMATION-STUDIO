@@ -39,6 +39,10 @@ const FLAVOR_LEX = [
   ['sports', /\b(game|match|race|score\w*|goal|team|coach|stadium|championship|ball|trophy|tournament|win(?:ning|s)?|finish line)\b/gi, 0.9],
   ['city', /\b(city|office|cafe|coffee|apartment|subway|street|traffic|phone|laptop|boss|meeting|downtown|work)\b/gi, 0.7],
   ['kids', /\b(puppy|kitten|teddy|toys?|birthday|cupcake|playground|school|homework|best friend|bunny|balloon|lollipop|crayon)\b/gi, 1],
+  ['desert', /\b(desert|dunes?|oasis|camels?|sultan|bazaar|genie|lamp|caravan|pyramid\w*|pharaoh|sands?)\b/gi, 1.2],
+  ['celtic', /\b(highlands?|clan|moors?|bagpipes?|druid\w*|leprechaun\w*|ireland|scotland|glen|loch)\b/gi, 1.4],
+  ['spy', /\b(spy|spies|agent\w*|mission|secret|heist|vault|steal\w*|thief|thieves|undercover|briefcase|laser grid)\b/gi, 1],
+  ['cyber', /\b(cyber\w*|hacker\w*|neon|android\w*|hologram\w*|implant\w*|megacity|virtual|matrix)\b/gi, 1.2],
   ['nature', /\b(forest|woods|river|lake|mountain\w*|meadow|garden|farm|flowers?|birds?|sunrise|camping|trail)\b/gi, 0.7],
 ];
 // theme per scene mood for each musical world
@@ -48,13 +52,17 @@ const FLAVOR_SCORE = {
   pirate: { calm: 'seafaring', normal: 'seafaring', happy: 'seafaring', tense: 'suspense', action: 'swashbuckle', sad: 'melancholy' },
   western: { calm: 'western', normal: 'western', happy: 'western', tense: 'standoff', action: 'action', sad: 'melancholy' },
   eastern: { calm: 'eastern', normal: 'eastern', happy: 'eastern', tense: 'suspense', action: 'taiko', sad: 'melancholy' },
-  medieval: { calm: 'medieval', normal: 'medieval', happy: 'medieval', tense: 'mystery', action: 'heroic', sad: 'tragic' },
-  fairytale: { calm: 'fairytale', normal: 'fairytale', happy: 'whimsy', tense: 'mystery', action: 'heroic', sad: 'heartfelt' },
+  medieval: { calm: 'medieval', normal: 'medieval', happy: 'medieval', tense: 'mystery', action: 'battle', sad: 'tragic' },
+  fairytale: { calm: 'magicforest', normal: 'fairytale', happy: 'whimsy', tense: 'mystery', action: 'heroic', sad: 'heartfelt' },
   space: { calm: 'cosmic', normal: 'cosmic', happy: 'synthwave', tense: 'suspense', action: 'synthwave', sad: 'melancholy' },
   sports: { calm: 'inspire', normal: 'hype', happy: 'hype', tense: 'suspense', action: 'hype', sad: 'heartfelt' },
   city: { calm: 'lofi', normal: 'lofi', happy: 'happy', tense: 'suspense', action: 'action', sad: 'melancholy' },
-  kids: { calm: 'lullaby', normal: 'bouncy', happy: 'bouncy', tense: 'sneaky', action: 'chase', sad: 'tender' },
-  nature: { calm: 'calm', normal: 'inspire', happy: 'adventure', tense: 'mystery', action: 'adventure', sad: 'melancholy' },
+  kids: { calm: 'storytime', normal: 'bouncy', happy: 'bouncy', tense: 'sneaky', action: 'chase', sad: 'tender' },
+  desert: { calm: 'arabian', normal: 'arabian', happy: 'arabian', tense: 'suspense', action: 'battle', sad: 'melancholy' },
+  celtic: { calm: 'celtic', normal: 'celtic', happy: 'celtic', tense: 'mystery', action: 'heroic', sad: 'heartfelt' },
+  spy: { calm: 'spy', normal: 'spy', happy: 'heist', tense: 'spy', action: 'action', sad: 'nocturne' },
+  cyber: { calm: 'cyber', normal: 'cyber', happy: 'synthwave', tense: 'cyber', action: 'hype', sad: 'dreamy' },
+  nature: { calm: 'sunrise', normal: 'inspire', happy: 'adventure', tense: 'mystery', action: 'adventure', sad: 'cinepiano' },
 };
 function detectFlavor(text) {
   const words = Math.max(1, (text.match(/\b\w+\b/g) || []).length);
@@ -83,15 +91,15 @@ export function analyzeStory(text, override) {
 // What each genre implies for the film as a whole
 const GENRE_PRESET = {
   horror: { look: 'cinematic', filter: 'horror', captionStyle: 'cinema', bubbleStyle: 'whisper', time: 'night', palette: 'cold', camera: 'handheld', pace: 1.04, transition: 'fade', narratorVoice: 'narrator-dark' },
-  thriller: { look: 'cinematic', filter: 'cinematic', captionStyle: 'cinema', bubbleStyle: 'glass', time: 'night', palette: 'teal', camera: 'handheld', pace: 1, transition: 'cut', narratorVoice: 'narrator' },
+  thriller: { look: 'cinematic', filter: 'cinematic', captionStyle: 'cinema', bubbleStyle: 'glass', time: 'night', palette: 'teal', camera: 'handheld', pace: 1, transition: 'cut', narratorVoice: 'narrator-male' },
   tragedy: { look: 'soft3d', filter: 'vintage', captionStyle: 'cinema', bubbleStyle: 'glass', time: null, palette: 'muted', camera: 'dolly', pace: 1.06, transition: 'dissolve', narratorVoice: 'narrator-soft' },
   romance: { look: 'soft3d', filter: 'golden', captionStyle: 'elegant', bubbleStyle: 'soft', time: 'sunset', palette: 'warm', camera: 'dolly', pace: 1.02, transition: 'dissolve', narratorVoice: 'narrator-soft' },
   comedy: { look: 'cartoon', filter: 'none', captionStyle: 'pop', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'snappy', pace: 0.86, transition: 'iris', narratorVoice: 'narrator-bright' },
   adventure: { look: 'anime', filter: 'none', captionStyle: 'subtitle', bubbleStyle: 'round', time: null, palette: 'vivid', camera: 'sweeping', pace: 0.94, transition: 'wipe', narratorVoice: 'narrator' },
   fantasy: { look: 'anime', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'soft', time: null, palette: 'vivid', camera: 'sweeping', pace: 0.96, transition: 'dissolve', narratorVoice: 'narrator' },
-  scifi: { look: 'neon', filter: 'cool', captionStyle: 'terminal', bubbleStyle: 'neon', time: 'night', palette: 'cyber', camera: 'sweeping', pace: 1, transition: 'glitch', narratorVoice: 'narrator' },
+  scifi: { look: 'neon', filter: 'cool', captionStyle: 'terminal', bubbleStyle: 'neon', time: 'night', palette: 'cyber', camera: 'sweeping', pace: 1, transition: 'glitch', narratorVoice: 'narrator-male' },
   kids: { look: 'cartoon', filter: 'none', captionStyle: 'storybook', bubbleStyle: 'round', time: 'day', palette: 'bright', camera: 'gentle', pace: 0.95, transition: 'iris', narratorVoice: 'narrator-bright' },
-  action: { look: 'anime', filter: 'cinematic', captionStyle: 'bold', bubbleStyle: 'shout', time: null, palette: 'vivid', camera: 'snappy', pace: 0.84, transition: 'whip', narratorVoice: 'narrator' },
+  action: { look: 'anime', filter: 'cinematic', captionStyle: 'bold', bubbleStyle: 'shout', time: null, palette: 'vivid', camera: 'snappy', pace: 0.84, transition: 'whip', narratorVoice: 'narrator-epic' },
   noir: { look: 'noir', filter: 'none', captionStyle: 'typewriter', bubbleStyle: 'noir', time: 'night', palette: 'mono', camera: 'dolly', pace: 1.02, transition: 'blinds', narratorVoice: 'narrator-dark' },
 };
 
@@ -103,14 +111,14 @@ const HAPPY = /\b(laugh\w*|cheer\w*|danc\w*|celebrat\w*|joy\w*|happy|fun|party|h
 
 export const SCORE_FOR = {
   horror: (x) => (x.memory ? 'musicbox' : x.intensity > 0.72 ? 'terror' : x.intensity > 0.42 ? 'suspense' : 'dread'),
-  thriller: (x) => (x.intensity > 0.65 ? 'action' : x.intensity > 0.35 ? 'suspense' : 'noir'),
-  tragedy: (x) => (x.intensity > 0.6 ? 'tragic' : x.sad > 0.3 ? 'melancholy' : 'tender'),
-  romance: (x) => (x.sad > 0.4 ? 'melancholy' : 'romance'),
+  thriller: (x) => (x.intensity > 0.65 ? 'action' : x.intensity > 0.35 ? 'suspense' : x.sad > 0.35 ? 'nocturne' : 'spy'),
+  tragedy: (x) => (x.intensity > 0.6 ? 'tragic' : x.sad > 0.3 ? 'cinepiano' : x.calm > 0.3 ? 'nocturne' : 'tender'),
+  romance: (x) => (x.sad > 0.4 ? 'cinepiano' : x.calm > 0.4 ? 'nocturne' : 'romance'),
   comedy: (x) => (x.intensity > 0.6 ? 'chase' : 'playful'),
-  adventure: (x) => (x.intensity > 0.65 ? 'epic' : x.happy > 0.3 ? 'triumph' : 'adventure'),
-  fantasy: (x) => (x.intensity > 0.65 ? 'epic' : x.sad > 0.35 ? 'melancholy' : 'wonder'),
-  scifi: (x) => (x.intensity > 0.6 ? 'synthwave' : 'cosmic'),
-  kids: (x) => (x.sad > 0.4 ? 'tender' : x.calm > 0.4 ? 'lullaby' : 'whimsy'),
+  adventure: (x) => (x.intensity > 0.78 ? 'battle' : x.intensity > 0.6 ? 'epic' : x.sad > 0.35 ? 'cinepiano' : x.happy > 0.3 ? 'triumph' : x.calm > 0.35 ? 'sunrise' : 'adventure'),
+  fantasy: (x) => (x.intensity > 0.75 ? 'battle' : x.intensity > 0.6 ? 'epic' : x.sad > 0.35 ? 'heartfelt' : x.calm > 0.35 ? 'magicforest' : 'wonder'),
+  scifi: (x) => (x.intensity > 0.6 ? 'cyber' : x.sad > 0.35 ? 'dreamy' : x.intensity > 0.4 ? 'synthwave' : 'cosmic'),
+  kids: (x) => (x.sad > 0.4 ? 'tender' : x.calm > 0.4 ? 'lullaby' : x.intensity > 0.55 ? 'bouncy' : x.happy > 0.3 ? 'whimsy' : 'storytime'),
   action: (x) => (x.intensity > 0.45 ? 'action' : 'epic'),
   noir: (x) => (x.intensity > 0.6 ? 'suspense' : 'noir'),
 };
@@ -169,7 +177,7 @@ export function directScene(scene, story, i, n) {
     const mood = x.intensity > 0.72 ? 'action' : x.intensity > 0.5 ? 'tense' : x.sad > 0.35 ? 'sad' : x.happy > 0.3 ? 'happy' : x.calm > 0.35 ? 'calm' : 'normal';
     music = F[mood] || music;
   }
-  if (i === n - 1 && x.intensity < 0.6 && x.sad < 0.4 && !['horror', 'thriller', 'noir', 'tragedy'].includes(story.genre)) music = F ? F.happy : 'triumph';
+  if (i === n - 1 && x.intensity < 0.6 && x.sad < 0.4 && !['horror', 'thriller', 'noir', 'tragedy'].includes(story.genre)) music = F ? F.happy : x.intensity > 0.4 ? 'victory' : 'hope';
   // lighting
   let light = null;
   if (/\b(lights? (?:exploded|went out|died|shattered)|darkness swallowed|plunged into darkness|pitch[- ]black|black abyss)\b/i.test(txt)) light = 'blackout';

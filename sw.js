@@ -1,11 +1,14 @@
 // Offline support: cache the app shell, network-first for HTML so updates arrive quickly.
-const VERSION = 'storyframe-v4-studio';
+const VERSION = 'storyframe-v5-cinema';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   "./css/app.css",
   "./css/premium.css",
+  "./css/v5.css",
+  "./js/pacing.js",
+  "./js/ui/cinema-player.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon.svg",
@@ -84,7 +87,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !/voices|transformers|onnx/i.test(k)) /* keep downloaded voices */.map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;

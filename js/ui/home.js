@@ -21,7 +21,7 @@ export default async function (view) {
     <section class="composer card glow">
       <textarea class="story-input" placeholder="Paste or write your story here…&#10;&#10;e.g. A young knight named Leo walks through a dark forest. Suddenly, he hears a noise…" rows="6" aria-label="Your story"></textarea>
       <div class="composer-bar">
-        <div class="chips" data-templates>${TEMPLATES.map((t) => `<button class="chip" data-tpl="${t.id}"><span>${t.emoji}</span>${esc(t.name)}</button>`).join('')}</div>
+        <div class="chips" data-templates>${TEMPLATES.map((t) => `<button class="chip" data-tpl="${t.id}">${icon('book', 15)}<span>${esc(t.name)}</span></button>`).join('')}</div>
         <div class="composer-actions">
           <button class="btn soft" data-custom>${icon('sliders', 18)}Customize first</button>
           <button class="btn primary" data-quick>${icon('wand', 18)}Animate it</button>
@@ -32,14 +32,14 @@ export default async function (view) {
       <div class="section-head"><h2>Your animations <span class="count">${projects.length}</span></h2>
         <label class="btn ghost sm">${icon('upload', 16)}Import<input type="file" accept=".json,application/json" hidden data-import/></label></div>
       ${projects.length ? `<div class="proj-grid">${projects.map(card).join('')}</div>` : `
-      <div class="empty-card"><div class="empty-art">🎬</div><h3>No animations yet</h3><p class="muted">Paste a story above or start from a template — your first film is about 10 seconds away.</p></div>`}
+      <div class="empty-card"><div class="empty-art">${icon('film', 40)}</div><h3>No animations yet</h3><p class="muted">Paste a story above or start from a template — your first film is about 10 seconds away.</p></div>`}
     </section>
     <section class="section">
       <div class="section-head"><h2>Studio</h2></div>
       <div class="studio-cards">
         <a class="studio-card" href="#/characters"><div class="sc-art" data-art="chars"></div><div><h3>Characters</h3><p>${CHARACTERS.length + App.chars.length} ready to cast · build & rig your own</p></div>${icon('right', 20)}</a>
         <a class="studio-card" href="#/locations"><div class="sc-art scene-art" style="background-image:url(assets/scenes/castle.jpg)"></div><div><h3>Locations</h3><p>${LOCATIONS.length} painted & procedural scenes · import your own</p></div>${icon('right', 20)}</a>
-        <a class="studio-card" href="#/motions"><div class="sc-art emoji">💃🏃🦘</div><div><h3>Motions</h3><p>40+ moves · pose & keyframe custom ones</p></div>${icon('right', 20)}</a>
+        <a class="studio-card" href="#/motions"><div class="sc-art icon-art">${icon('move', 30)}</div><div><h3>Motions</h3><p>40+ moves · pose & keyframe custom ones</p></div>${icon('right', 20)}</a>
       </div>
     </section>
   </div>`;

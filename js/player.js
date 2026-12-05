@@ -50,6 +50,22 @@ export class Player {
     const sc = this.project.scenes[lc.index]; if (!sc) return;
     for (const it of [...(sc.narration || []), ...(sc.clips || [])]) { const L = m.get(it); if (L && it.start < lc.t && lc.t < it.start + (it.dur || 1)) this.playLine(L, lc.t - it.start); }
   }
+  // Make sure every line has studio-voice audio before playback: cached lines load instantly, new ones are
+  // rendered once, and the scene timing is fitted to the real speech. Resolves true when timing changed.
+  async prepareVoices(onProgress, signal) {
+    const p = this.project; if (!p || p.hdVoices === false || p.voices === false || !HD.supported()) return false;
+    const lines = projectLines(p, presetForCast); if (!lines.length) return false;
+    let have = 0; for (const L of lines) { if (await HD.warm(L.text, L.d.v, L.d.genSpeed)) have++; }
+    if (have < lines.length) {
+      onProgress && onProgress(0, 'model');
+      const off = HD.on((h) => { if (h.state === 'loading') onProgress && onProgress(h.progress || 0, 'model'); });
+      try { await renderProjectVoices(p, presetForCast, (x) => onProgress && onProgress(x, 'voices'), signal); } finally { off(); }
+    }
+    const before = JSON.stringify((p.scenes || []).map((s) => s.dur));
+    fitScenesToVoices(p, projectLines(p, presetForCast));
+    this._hdSig = null;
+    return before !== JSON.stringify((p.scenes || []).map((s) => s.dur));
+  }
   setProject(p, custom) { this.project = p; this.custom = custom || []; this.t = Math.min(this.t, this.duration()); this.draw(); preloadProject(p).then(() => { if (this.project === p && !this.playing) this.draw(); }); }
   duration() { if (!this.project) return 0; if (this.loopScene != null) return sceneDuration(this.project.scenes[this.loopScene]); return totalDuration(this.project); }
   draw() {
@@ -71,7 +87,7 @@ export class Player {
       const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
       const prev = this.t;
       // hold the picture (briefly) while a voice is still finishing its line, so speech never gets cut off
-      const hold = this.voices && this.speechEnd != null && this.t >= this.speechEnd && Voice.speaking > 0 && (this.held = (this.held || 0) + dt) < 6;
+      const hold = this.voices && this.speechEnd != null && this.t >= this.speechEnd && Voice.speaking > 0 && (this.held = (this.held || 0) + dt) < 2.2;
       if (!hold) { this.t += dt; if (!(Voice.speaking > 0)) { this.speechEnd = null; this.held = 0; } }
       const dur = this.duration();
       if (this.t >= dur) {

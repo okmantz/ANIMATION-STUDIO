@@ -30,11 +30,11 @@ export default async function (view) {
     for (const l of App.locs) m.appendChild(card(l.name, `${(l.data.props || []).length} props`, l.data.bg, l.data.props || [], `#/locations/${l.id}`, true, l));
     const groups = ['Studio', 'Painted', 'City', 'Home', 'Indoor', 'Nature', 'Fantasy', 'Space', 'Illustrated'];
     const gEl = view.querySelector('[data-groups]');
-    gEl.innerHTML = groups.map((g) => `<button class="chip ${g === group ? 'on' : ''}" data-g="${g}">${g === 'Studio' ? '⭐ Studio scenes' : g === 'Painted' ? '🎨 All painted' : g === 'Illustrated' ? '✏️ Illustrated sets' : g}</button>`).join('');
+    gEl.innerHTML = groups.map((g) => `<button class="chip ${g === group ? 'on' : ''}" data-g="${g}">${g === 'Studio' ? 'Studio scenes' : g === 'Painted' ? 'All painted' : g === 'Illustrated' ? 'Illustrated sets' : g}</button>`).join('');
     gEl.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { group = b.dataset.g; render(); }));
     const list = LOCATIONS.filter((l) => group === 'Studio' ? l.pack : group === 'Painted' ? l.painted : group === 'Illustrated' ? !l.painted : l.painted && l.group === group);
     const p = view.querySelector('[data-pre]'); p.innerHTML = '';
-    for (const l of list) p.appendChild(card(`${l.emoji} ${l.name}`, l.painted ? `Painted · ${l.group}` : l.indoor ? 'Indoor' : 'Outdoor', { preset: l.id }, [], `#/locations/${l.id}`, false));
+    for (const l of list) p.appendChild(card(`${l.name}`, l.painted ? `Painted · ${l.group}` : l.indoor ? 'Indoor' : 'Outdoor', { preset: l.id }, [], `#/locations/${l.id}`, false));
   }
   render();
   return () => live.destroy();

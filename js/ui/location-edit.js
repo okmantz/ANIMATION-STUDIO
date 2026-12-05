@@ -60,10 +60,10 @@ export default async function (view, [id]) {
     const p = sel && data.props.find((x) => x.id === sel);
     const b = data.bg;
     $('[data-panel]').innerHTML = `
-      ${p ? `<div class="insp-head"><div><h3>${PROPS[p.type]?.emoji || ''} ${PROPS[p.type]?.name || p.type}</h3><small>Selected prop</small></div></div>
+      ${p ? `<div class="insp-head"><div><h3>${PROPS[p.type]?.name || p.type}</h3><small>Selected prop</small></div></div>
         ${slider('px', 'Horizontal', p.x, -0.2, 1.2, 0.01)}${slider('py', 'Vertical', p.y ?? GROUND, 0.3, 1.05, 0.01)}${slider('ps', 'Size', p.s || 1, 0.2, 3, 0.05)}
         <label class="toggle"><input type="checkbox" data-f="front" ${p.front ? 'checked' : ''}/><span></span>In front of characters</label><hr/>` : ''}
-      <div class="field"><span>Base set</span><div class="loc-mini">${LOCATIONS.map((l) => `<button class="${b.preset === l.id && !b.image ? 'on' : ''}" data-preset="${l.id}" title="${l.name}">${l.emoji}<small>${l.name}</small></button>`).join('')}</div></div>
+      <div class="field"><span>Base set</span><div class="loc-mini">${LOCATIONS.map((l) => `<button class="${b.preset === l.id && !b.image ? 'on' : ''}" data-preset="${l.id}" title="${l.name}"><small>${l.name}</small></button>`).join('')}</div></div>
       <div class="field"><span>Custom background image</span><div class="row gap"><label class="btn soft sm">${icon('image', 15)}${b.image ? 'Replace image' : 'Upload image'}<input type="file" accept="image/*" hidden data-img/></label>${b.image ? `<button class="btn ghost sm" data-noimg>${icon('x', 15)}Remove</button>` : ''}</div><small class="muted">Best: 16:9, 2560×1440 or larger, no people in it. Characters stand on the dashed floor line (84% down).</small></div>
       <div class="field"><span>Time of day</span>${seg('time', [['', 'Auto'], ...TIMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], b.time || '')}</div>
       <div class="field"><span>Weather</span><div class="chips wrap">${WEATHER.map((w) => `<button class="chip sm ${(b.weather || 'none') === w ? 'on' : ''}" data-weather="${w}">${w}</button>`).join('')}</div></div>
